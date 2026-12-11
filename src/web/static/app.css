@@ -585,3 +585,12 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: 0 0 auto; white-space: nowrap; }
 }
+
+/* Watchlist */
+.watch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.watch-card { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
+.watch-card img,
+.watch-blank { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border: 1px solid #232733; border-radius: 4px; background: #171a20; }
+.watch-blank { display: grid; place-items: center; color: #6b7280; font-size: 20px; }
+.watch-title { display: -webkit-box; overflow: hidden; font-size: 12px; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.watch-card:hover .watch-title { text-decoration: underline; }

@@ -861,6 +861,96 @@ function initAutosync() {
   refresh().catch((err) => toast(err.message, 'error'));
 }
 
+/* ---------------- account ---------------- */
+
+function initAccount() {
+  const form = $('#account-form');
+  const email = $('#account-email');
+  const password = $('#account-password');
+  const status = $('#account-status');
+  const out = $('#account-logout');
+  const grid = $('#watchlist');
+  const meta = $('#watchlist-meta');
+  const submit = form.querySelector('button[type=submit]');
+
+  function render(entries) {
+    grid.replaceChildren();
+    if (!entries.length) {
+      grid.append(h('p', { class: 'muted' }, 'No series on the watchlist yet.'));
+      return;
+    }
+    for (const entry of entries) {
+      const image = entry.poster
+        ? h('img', { src: `/img?url=${enc(entry.poster)}`, alt: '', loading: 'lazy' })
+        : h('div', { class: 'watch-blank' }, '?');
+      grid.append(h('a', { class: 'watch-card', href: `/series?url=${enc(entry.url)}` },
+        image, h('span', { class: 'watch-title' }, entry.title)));
+    }
+  }
+
+  async function loadWatchlist() {
+    meta.textContent = 'Loading…';
+    try {
+      const data = await api('/api/watchlist');
+      meta.textContent = `${data.count} series`;
+      render(data.entries);
+    } catch (err) {
+      meta.textContent = '';
+      grid.replaceChildren(errorBox(err.message));
+    }
+  }
+
+  async function refresh() {
+    try {
+      const data = await api('/api/account');
+      if (data.signed_in) {
+        status.textContent = `Signed in as ${data.email}`;
+        form.hidden = true;
+        out.hidden = false;
+        loadWatchlist();
+      } else {
+        status.textContent = '';
+        form.hidden = false;
+        out.hidden = true;
+        meta.textContent = '';
+        grid.replaceChildren();
+      }
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    busy(submit, true);
+    try {
+      await api('/api/account/login', {
+        method: 'POST',
+        body: { email: email.value, password: password.value },
+      });
+      password.value = '';
+      toast('Signed in');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      busy(submit, false);
+    }
+  });
+
+  out.addEventListener('click', async () => {
+    try {
+      await api('/api/account/logout', { method: 'POST' });
+      toast('Signed out');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  refresh();
+}
+
 /* ---------------- boot ---------------- */
 
 function boot() {
@@ -874,6 +964,7 @@ function boot() {
     case 'library': initLibrary(); break;
     case 'settings': initSettings(); break;
     case 'autosync': initAutosync(); break;
+    case 'account': initAccount(); break;
   }
 }
 

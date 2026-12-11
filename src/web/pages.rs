@@ -11,6 +11,7 @@ fn shell(page: &str, title: &str, body: &str) -> String {
         ("/queue", "queue", "Queue"),
         ("/library", "library", "Library"),
         ("/autosync", "autosync", "Autosync"),
+        ("/account", "account", "Account"),
         ("/settings", "settings", "Settings"),
     ];
     let active_page = if page == "series" { "search" } else { page };
@@ -226,6 +227,35 @@ pub async fn autosync_page() -> Html<String> {
 </fieldset>
 "#;
     Html(shell("autosync", "Autosync", body))
+}
+
+pub async fn account_page() -> Html<String> {
+    let body = r#"
+<div class="page-header">
+  <div>
+    <h1>Account</h1>
+    <p class="page-sub">Sign in to AniWorld to load your watchlist here.</p>
+  </div>
+  <button id="account-logout" type="button" hidden>Sign out</button>
+</div>
+
+<form id="account-form" class="searchrow">
+  <input id="account-email" type="email" placeholder="Email" autocomplete="username" required aria-label="AniWorld email">
+  <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="AniWorld password">
+  <button class="primary" type="submit">Sign in</button>
+</form>
+<p class="meta" id="account-status"></p>
+<p class="hint">The session is kept in memory only. A server restart signs you out.</p>
+
+<div class="section">
+  <div class="section-head">
+    <h2>AniWorld watchlist</h2>
+    <span class="meta" id="watchlist-meta"></span>
+  </div>
+  <div id="watchlist" class="watch-grid"></div>
+</div>
+"#;
+    Html(shell("account", "Account", body))
 }
 
 pub fn error_page(status: u16, message: &str) -> Html<String> {

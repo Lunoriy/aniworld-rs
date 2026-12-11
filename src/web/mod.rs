@@ -3,6 +3,7 @@
 //! It shares the same [`crate::download::Engine`] as the CLI and TUI, so the
 //! queue, naming, numbering and provider fallbacks behave identically.
 
+mod account;
 pub mod api;
 mod assets;
 mod library;
@@ -65,6 +66,7 @@ pub async fn run(cfg: Config, host: String, port: u16) -> Result<()> {
         .route("/library", get(pages::library_page))
         .route("/settings", get(pages::settings_page))
         .route("/autosync", get(pages::autosync_page))
+        .route("/account", get(pages::account_page))
         .route("/favicon.ico", get(assets::favicon))
         .route("/static/app.css", get(assets::css))
         .route("/static/app.js", get(assets::js))
@@ -89,6 +91,10 @@ pub async fn run(cfg: Config, host: String, port: u16) -> Result<()> {
         .route("/api/settings", get(api::settings_get).put(api::settings_put))
         .route("/api/autosync", get(api::autosync_get).put(api::autosync_put))
         .route("/api/autosync/run", post(api::autosync_run))
+        .route("/api/account", get(api::account_status))
+        .route("/api/account/login", post(api::account_login))
+        .route("/api/account/logout", post(api::account_logout))
+        .route("/api/watchlist", get(api::account_watchlist))
         .route("/api/autosync/series", post(api::autosync_add))
         .route("/api/autosync/series/{id}", delete(api::autosync_remove))
         .route("/api/autosync/series/{id}/toggle", post(api::autosync_toggle))

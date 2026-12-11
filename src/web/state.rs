@@ -314,6 +314,8 @@ pub struct Web {
     pub autosync_last_run: Mutex<u64>,
     pub started: u64,
     pub version: &'static str,
+    /// AniWorld login session; memory only, never saved.
+    pub account: super::account::Account,
 }
 
 impl Web {
@@ -370,6 +372,7 @@ impl Web {
             autosync_last_run: Mutex::new(0),
             started: now(),
             version,
+            account: super::account::Account::new(),
         }))
     }
 

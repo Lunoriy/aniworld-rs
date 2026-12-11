@@ -653,6 +653,44 @@ fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
     (start <= end).then_some((start, end))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct Credentials {
+    pub email: String,
+    pub password: String,
+}
+
+pub async fn account_status(State(web): State<Arc<Web>>) -> Response {
+    let email = web.account.status().await;
+    ok(json!({"ok": true, "signed_in": email.is_some(), "email": email}))
+}
+
+pub async fn account_login(
+    State(web): State<Arc<Web>>,
+    Json(creds): Json<Credentials>,
+) -> Response {
+    let user_agent = web.http.user_agent().to_string();
+    match web
+        .account
+        .login(&user_agent, &creds.email, &creds.password)
+        .await
+    {
+        Ok(email) => ok(json!({"ok": true, "signed_in": true, "email": email})),
+        Err(err) => fail(StatusCode::BAD_REQUEST, format!("{err:#}")),
+    }
+}
+
+pub async fn account_logout(State(web): State<Arc<Web>>) -> Response {
+    web.account.logout().await;
+    ok(json!({"ok": true, "signed_in": false}))
+}
+
+pub async fn account_watchlist(State(web): State<Arc<Web>>) -> Response {
+    match web.account.watchlist().await {
+        Ok(entries) => ok(json!({"ok": true, "count": entries.len(), "entries": entries})),
+        Err(err) => fail(StatusCode::BAD_REQUEST, format!("{err:#}")),
+    }
+}
+
 pub async fn settings_get(State(web): State<Arc<Web>>) -> Response {
     let settings = web.settings.read().await.clone();
     ok(json!({
