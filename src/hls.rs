@@ -15,6 +15,8 @@ pub struct Variant {
     pub uri: String,
     pub bandwidth: u64,
     pub audio_group: String,
+    pub codecs: String,
+    pub resolution: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +133,8 @@ pub fn parse_master(text: &str, base_url: &str) -> Result<(Vec<Variant>, Vec<Ren
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0),
                 audio_group: attrs.get("AUDIO").cloned().unwrap_or_default(),
+                codecs: attrs.get("CODECS").cloned().unwrap_or_default(),
+                resolution: attrs.get("RESOLUTION").cloned().unwrap_or_default(),
             });
         } else if line.starts_with("#EXT-X-MEDIA:") {
             let attrs = parse_attributes(line);
@@ -156,10 +160,35 @@ pub fn parse_master(text: &str, base_url: &str) -> Result<(Vec<Variant>, Vec<Ren
     Ok((variants, renditions))
 }
 
-/// Highest bandwidth wins, matching the original behaviour (VOE serves 1080p
-/// as the top variant).
+/// True when the variant carries a picture track. Some hosters list an
+/// audio-only stream with the biggest BANDWIDTH, so bandwidth alone is not
+/// enough: it picked a silent MP4 before.
+pub fn has_video(variant: &Variant) -> bool {
+    let codecs = variant.codecs.to_ascii_lowercase();
+    if !codecs.is_empty() {
+        return ["avc1", "avc3", "hvc1", "hev1", "av01", "vp09", "vp8", "mp4v"]
+            .iter()
+            .any(|codec| codecs.contains(codec));
+    }
+    !variant.resolution.is_empty()
+}
+
+fn height(variant: &Variant) -> u64 {
+    variant
+        .resolution
+        .split_once('x')
+        .and_then(|(_, height)| height.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// Best picture: highest resolution, then highest bandwidth. Falls back to the
+/// old bandwidth pick when no variant advertises a video codec.
 pub fn best_variant(variants: &[Variant]) -> Option<&Variant> {
-    variants.iter().max_by_key(|v| v.bandwidth)
+    let video: Vec<&Variant> = variants.iter().filter(|v| has_video(v)).collect();
+    if video.is_empty() {
+        return variants.iter().max_by_key(|v| v.bandwidth);
+    }
+    video.iter().copied().max_by_key(|v| (height(v), v.bandwidth))
 }
 
 pub fn select_audio<'a>(
@@ -337,11 +366,24 @@ mod tests {
     const MASTER: &str = r#"#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="de",NAME="German",DEFAULT=YES,URI="audio/de.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="ja",NAME="Japanese",URI="audio/ja.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=900000,AUDIO="aud"
+#EXT-X-STREAM-INF:BANDWIDTH=900000,AUDIO="aud",CODECS="avc1.4d401f,mp4a.40.2",RESOLUTION=1280x720
 low/index.m3u8
-#EXT-X-STREAM-INF:BANDWIDTH=3600000,AUDIO="aud"
+#EXT-X-STREAM-INF:BANDWIDTH=3600000,AUDIO="aud",CODECS="avc1.640028,mp4a.40.2",RESOLUTION=1920x1080
 high/index.m3u8
 "#;
+
+    #[test]
+    fn skips_an_audio_only_variant_with_the_largest_bandwidth() {
+        let master = r#"#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,CODECS="mp4a.40.2"
+audio/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS="avc1.4d401f,mp4a.40.2",RESOLUTION=1280x720
+video/index.m3u8
+"#;
+        let (variants, _) = parse_master(master, "https://cdn.example/p/master.m3u8").unwrap();
+        let best = best_variant(&variants).unwrap();
+        assert_eq!(best.uri, "https://cdn.example/p/video/index.m3u8");
+    }
 
     #[test]
     fn parses_master_and_picks_best() {
