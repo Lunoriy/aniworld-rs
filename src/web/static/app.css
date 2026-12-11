@@ -573,6 +573,13 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
   tbody td:nth-child(5) { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
   tbody td:nth-child(n + 6) { grid-column: 2 / span 2; }
   tbody td.actions, tbody td.right { text-align: right; }
+  /* Library rows: name, series and size on one card, actions underneath. */
+  tr.lib-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .lib-row td.lib-name { grid-column: 1; grid-row: 1; }
+  .lib-row td.lib-series { grid-column: 1; grid-row: 2; color: var(--muted); font-size: 12px; }
+  .lib-row td.lib-size { grid-column: 2; grid-row: 1; text-align: right; }
+  .lib-row td.lib-season, .lib-row td.lib-added { display: none; }
+  .lib-row td.lib-actions { grid-column: 1 / span 2; grid-row: 3; text-align: left; padding-top: 4px; }
   /* Season tabs scroll sideways instead of widening the page. */
   .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .tabs::-webkit-scrollbar { display: none; }
