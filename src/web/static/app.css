@@ -22,6 +22,7 @@
 * { box-sizing: border-box; }
 
 html, body { min-height: 100%; }
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -520,7 +521,8 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
 
 /* ---------- narrow ---------- */
 @media (max-width: 760px) {
-  .shell { grid-template-columns: 1fr; }
+  /* One column: let the rows hug their content instead of stretching. */
+  .shell { grid-template-columns: 1fr; align-content: start; }
   .sidebar {
     position: static;
     height: auto;
@@ -544,4 +546,10 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
   .series-head { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .poster { width: 96px; }
   .statline .speed { margin-left: 0; }
+  /* iOS zooms the page when a field below 16px gets focus. */
+  input, select, textarea { font-size: 16px; }
+  .searchrow input { font-size: 16px; }
+  .sidebar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .page { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .toast { bottom: max(18px, env(safe-area-inset-bottom)); }
 }

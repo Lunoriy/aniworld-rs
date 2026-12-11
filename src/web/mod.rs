@@ -109,12 +109,27 @@ pub async fn run(cfg: Config, host: String, port: u16) -> Result<()> {
             local.to_string()
         }
     );
+    // A phone can only use the LAN address, so print it when we listen on all interfaces.
+    if local.ip().is_unspecified() {
+        if let Some(ip) = lan_ip() {
+            println!("  network:   http://{ip}:{}  (open this on your phone)", local.port());
+        }
+    }
     println!("  downloads: {}", web.settings.read().await.download_path);
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("serving web interface")
+}
+
+/// Best-effort LAN IPv4 address. A UDP connect sends no packet; it only asks the
+/// routing table which local address would reach the internet.
+fn lan_ip() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("1.1.1.1:80").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_unspecified() && !ip.is_loopback()).then_some(ip)
 }
 
 async fn shutdown_signal() {

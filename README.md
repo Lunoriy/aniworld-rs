@@ -46,9 +46,25 @@ aniworld search "goblin slayer"
 aniworld info <URL>
 aniworld tui
 aniworld web --port 8080        # http://127.0.0.1:8080
+aniworld web --host 0.0.0.0     # also reachable from your phone on the same network
 ```
 
 A bare URL is treated as `download`. `aniworld-w` in the release ZIP is just `aniworld web`.
+
+### Phone
+
+iOS does not run native Linux or Windows binaries, and this tool needs no jailbreak: the downloader runs on a Linux machine and the iPhone only opens the web UI in Safari.
+
+Only an iPhone, no PC? Use a free GitHub Codespace (120 hours per month):
+
+1. Open the repository on github.com, tap **Code → Codespaces → Create codespace on main**.
+2. In the codespace terminal run `./scripts/serve.sh`.
+3. Open the **Ports** tab, set port `8080` to **Public**, then tap the forwarded address.
+4. In Safari use **Share → Add to Home Screen**.
+
+Downloads are stored in the codespace and play in the web UI. A free codespace stops after about 30 idle minutes and has 15 GB of storage.
+
+With a PC, NAS or Raspberry Pi, run `aniworld web --host 0.0.0.0`; it prints its network address, for example `http://192.168.1.20:8080`.
 
 ## Configuration
 
