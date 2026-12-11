@@ -257,10 +257,20 @@ impl Engine {
         let mut video_playlist = stream_url.to_string();
         let mut audio_playlist: Option<String> = None;
 
+        if std::env::var_os("ANIWORLD_DEBUG_HLS").is_some() {
+            eprintln!("debug: stream playlist\n{text}");
+        }
+
         if hls::is_master(&text) {
             let (variants, renditions) = hls::parse_master(&text, stream_url)?;
             let best = hls::best_variant(&variants)
                 .ok_or_else(|| anyhow!("master playlist has no variants"))?;
+            if std::env::var_os("ANIWORLD_DEBUG_HLS").is_some() {
+                eprintln!(
+                    "debug: picked {} (bandwidth {}, codecs '{}', resolution '{}', audio group '{}')",
+                    best.uri, best.bandwidth, best.codecs, best.resolution, best.audio_group
+                );
+            }
             video_playlist = best.uri.clone();
             if let Some(audio) =
                 hls::select_audio(&renditions, &best.audio_group, self.cfg.language)
