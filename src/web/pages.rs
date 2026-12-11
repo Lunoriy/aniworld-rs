@@ -133,6 +133,7 @@ pub async fn library_page() -> Html<String> {
     <p class="page-sub" id="library-meta">Scanning the download folder…</p>
   </div>
   <input id="library-filter" type="search" placeholder="Filter files…" aria-label="Filter library">
+  <a class="button small" id="library-zip" href="/zip">ZIP all</a>
 </div>
 <div id="library-list"></div>
 

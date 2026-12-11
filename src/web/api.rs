@@ -399,6 +399,74 @@ pub async fn library_index(State(web): State<Arc<Web>>) -> Response {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct ZipQuery {
+    /// Case-insensitive filter over series title and file name.
+    #[serde(default)]
+    pub q: String,
+}
+
+/// Pack the matching library files into one ZIP and stream it, so a phone can
+/// fetch a whole season in one download.
+pub async fn archive(State(web): State<Arc<Web>>, Query(query): Query<ZipQuery>) -> Response {
+    let cfg = match web.settings.read().await.to_config() {
+        Ok(cfg) => cfg,
+        Err(err) => return fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    let library = library::scan(&cfg);
+    let term = query.q.trim().to_ascii_lowercase();
+    let mut entries = Vec::new();
+    for file in &library.files {
+        if !term.is_empty() {
+            let hay = format!("{} {}", file.title, file.name).to_ascii_lowercase();
+            if !hay.contains(&term) {
+                continue;
+            }
+        }
+        let Some(path) = state::safe_join(&cfg.download_path, &file.path) else {
+            continue;
+        };
+        entries.push(crate::web::zip::Entry {
+            path,
+            name: file.path.clone(),
+            modified: crate::web::zip::modified_at(file.modified),
+        });
+    }
+    if entries.is_empty() {
+        return fail(StatusCode::NOT_FOUND, "nothing to zip");
+    }
+    let name = zip_name(&term);
+    let mut response = Response::new(crate::web::zip::archive(entries));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}.zip\"")) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
+}
+
+fn zip_name(term: &str) -> String {
+    let cleaned: String = term
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches('-').to_string();
+    if trimmed.is_empty() {
+        "aniworld-library".to_string()
+    } else {
+        trimmed
+    }
+}
+
+#[derive(Debug, Deserialize)]
 pub struct DeleteRequest {
     pub path: String,
 }

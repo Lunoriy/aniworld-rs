@@ -8,6 +8,7 @@ mod assets;
 mod library;
 mod pages;
 pub mod state;
+mod zip;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -83,6 +84,7 @@ pub async fn run(cfg: Config, host: String, port: u16) -> Result<()> {
         .route("/api/library", get(api::library_index))
         .route("/api/library/delete", post(api::library_delete))
         .route("/media", get(api::media))
+        .route("/zip", get(api::archive))
         .route("/img", get(api::image))
         .route("/api/settings", get(api::settings_get).put(api::settings_put))
         .route("/api/autosync", get(api::autosync_get).put(api::autosync_put))

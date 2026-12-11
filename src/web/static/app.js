@@ -564,6 +564,7 @@ function initLibrary() {
   const dialog = $('#player');
   const video = $('#player-video');
   const note = $('#player-note');
+  const zipLink = $('#library-zip');
   let files = [];
 
   function play(file) {
@@ -583,9 +584,21 @@ function initLibrary() {
     dialog.close();
   }
 
+  function updateZip(shown) {
+    if (!zipLink) return;
+    const term = filter.value.trim();
+    const bytes = shown.reduce((sum, file) => sum + (file.size || 0), 0);
+    zipLink.href = `/zip?q=${enc(term)}`;
+    zipLink.textContent = term ? 'ZIP' : 'ZIP all';
+    zipLink.dataset.count = String(shown.length);
+    zipLink.dataset.bytes = fmtBytes(bytes);
+    zipLink.hidden = shown.length === 0;
+  }
+
   function render() {
     const term = filter.value.toLowerCase().trim();
     const shown = files.filter((file) => !term || `${file.title} ${file.name}`.toLowerCase().includes(term));
+    updateZip(shown);
     if (!shown.length) {
       root.replaceChildren(h('div', { class: 'empty' }, files.length ? 'No matches.' : 'No media on disk.'));
       return;
@@ -620,6 +633,15 @@ function initLibrary() {
         ),
       ))),
     ));
+  }
+
+  if (zipLink) {
+    zipLink.addEventListener('click', (event) => {
+      const count = zipLink.dataset.count || '0';
+      const bytes = zipLink.dataset.bytes || '';
+      const ok = confirm(`Pack ${count} file(s) (${bytes}) into one ZIP? Large archives take a while.`);
+      if (!ok) event.preventDefault();
+    });
   }
 
   $('#player-close').addEventListener('click', close);
