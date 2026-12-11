@@ -592,7 +592,34 @@ function initLibrary() {
     zipLink.textContent = term ? 'ZIP' : 'ZIP all';
     zipLink.dataset.count = String(shown.length);
     zipLink.dataset.bytes = fmtBytes(bytes);
+    zipLink.dataset.sizeBytes = String(bytes);
     zipLink.hidden = shown.length === 0;
+  }
+
+  // Safari on iOS often drops a plain navigation download (it saves a few
+  // kilobytes and the archive is broken). Fetching the archive and saving the
+  // blob keeps it inside the page session, and a wrong answer is reported
+  // instead of being written to the phone as a "zip".
+  async function saveZip(url, size) {
+    toast('Packing the archive…');
+    const response = await fetch(url, { credentials: 'same-origin' });
+    const type = response.headers.get('content-type') || '';
+    if (!response.ok || !type.includes('zip')) {
+      const text = await response.text().catch(() => '');
+      throw new Error(text.slice(0, 160) || `${response.status} ${response.statusText}`);
+    }
+    const blob = await response.blob();
+    if (blob.size < 100) throw new Error('The server sent an empty archive.');
+    const disposition = response.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const name = match ? match[1] : 'aniworld.zip';
+    const href = URL.createObjectURL(blob);
+    const link = h('a', { href, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+    toast(`Saved ${name} (${fmtBytes(blob.size)})`);
   }
 
   function render() {
@@ -645,8 +672,15 @@ function initLibrary() {
       }
       const count = zipLink.dataset.count || '0';
       const bytes = zipLink.dataset.bytes || '';
-      const ok = confirm(`Pack ${count} file(s) (${bytes}) into one ZIP? Large archives take a while.`);
-      if (!ok) event.preventDefault();
+      const size = Number(zipLink.dataset.sizeBytes || 0);
+      const ok = confirm(`Pack ${count} file(s) (${bytes}) into one ZIP? Keep this page open until it is saved.`);
+      if (!ok) { event.preventDefault(); return; }
+      // Big archives go through the normal download; small ones are fetched so
+      // Safari cannot save a broken stub.
+      if (size > 0 && size <= 900 * 1024 * 1024) {
+        event.preventDefault();
+        saveZip(zipLink.href, size).catch((err) => toast(err.message, 'error'));
+      }
     });
   }
 
