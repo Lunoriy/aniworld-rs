@@ -322,7 +322,14 @@ impl Engine {
             bail!("expected a media playlist, got a master playlist");
         }
         let playlist = hls::parse_media(&text, playlist_url)?;
-        let path = base_path.with_extension(&playlist.container[1..]);
+        // Append the container instead of replacing the extension: the video and
+        // the audio playlist both pass a `*.video` / `*.audio` base, and
+        // `with_extension` turned both into the same `*.mp4`.
+        let path = PathBuf::from(format!(
+            "{}.{}",
+            base_path.display(),
+            &playlist.container[1..]
+        ));
 
         let total = playlist.segments.len() as u64;
         let mut state = PartState::default();
