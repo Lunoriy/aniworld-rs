@@ -572,4 +572,8 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
   tbody td:nth-child(5) { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
   tbody td:nth-child(n + 6) { grid-column: 2 / span 2; }
   tbody td.actions, tbody td.right { text-align: right; }
+  /* Season tabs scroll sideways instead of widening the page. */
+  .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; white-space: nowrap; }
 }
