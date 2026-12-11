@@ -675,12 +675,17 @@ function initLibrary() {
       const size = Number(zipLink.dataset.sizeBytes || 0);
       const ok = confirm(`Pack ${count} file(s) (${bytes}) into one ZIP? Keep this page open until it is saved.`);
       if (!ok) { event.preventDefault(); return; }
-      // Big archives go through the normal download; small ones are fetched so
-      // Safari cannot save a broken stub.
-      if (size > 0 && size <= 900 * 1024 * 1024) {
+      // iOS Safari only starts a download from a direct user gesture; a fetch
+      // first means the later click is ignored. Let the browser download the
+      // archive itself there.
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!ios && size > 0 && size <= 900 * 1024 * 1024) {
         event.preventDefault();
         saveZip(zipLink.href, size).catch((err) => toast(err.message, 'error'));
+        return;
       }
+      toast('Downloading the ZIP … keep this page open.');
     });
   }
 
