@@ -156,6 +156,28 @@ fn language_from_track(key: &str) -> Option<Language> {
     }
 }
 
+/// The hero picture is the only poster URL that still resolves; the
+/// `og:image` backdrop link answers 404 without a `?format=` suffix.
+fn hero_poster(doc: &Html) -> Option<String> {
+    for node in doc.select(&sel("img")) {
+        if let Some(srcset) = attr(node, "srcset").or_else(|| attr(node, "data-srcset")) {
+            if srcset.contains("/media/images/") {
+                if let Some(first) = srcset.split(',').next() {
+                    if let Some(url) = first.split_whitespace().next() {
+                        return Some(url.trim().to_string());
+                    }
+                }
+            }
+        }
+        if let Some(src) = attr(node, "src") {
+            if src.contains("/media/images/") {
+                return Some(src);
+            }
+        }
+    }
+    None
+}
+
 /// `2002 – 2007` from the year links in `<p class="series-hero__meta">`.
 /// They are the first `/jahr/` links on the page.
 fn year_from_hero(html: &str) -> Option<String> {
@@ -208,8 +230,8 @@ pub fn parse_series(html: &str, site: Site, url: &str) -> Series {
         }
     });
 
-    let poster = meta_content(html, "og:image")
-        .map(|src| absolutise(site, &src))
+    let poster = hero_poster(&doc)
+        .or_else(|| meta_content(html, "og:image"))
         .or_else(|| first_attr(&doc, ".seriesCoverBox img", "data-src"))
         .or_else(|| first_attr(&doc, ".seriesCoverBox img", "src"))
         .map(|src| absolutise(site, &src));

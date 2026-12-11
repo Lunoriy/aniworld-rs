@@ -552,4 +552,24 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
   .sidebar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .page { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .toast { bottom: max(18px, env(safe-area-inset-bottom)); }
+  /* Tables become cards; a 700px episode table does not fit a phone. */
+  table { border: 0; background: transparent; }
+  thead { display: none; }
+  tbody tr {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 2px 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  tbody td { display: block; padding: 0; border: 0; }
+  tbody td:nth-child(1) { grid-column: 1; grid-row: 1 / span 3; padding-top: 2px; }
+  tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
+  tbody td:nth-child(3) { grid-column: 2; grid-row: 2; white-space: normal; }
+  tbody td:nth-child(4) { grid-column: 2; grid-row: 3; }
+  tbody td:nth-child(5) { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
+  tbody td:nth-child(n + 6) { grid-column: 2 / span 2; }
+  tbody td.actions, tbody td.right { text-align: right; }
 }
