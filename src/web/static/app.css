@@ -533,10 +533,11 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
     padding: 8px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
   .brand { padding: 0; white-space: nowrap; }
-  .nav { flex-direction: row; }
+  .nav { flex-direction: row; flex-wrap: wrap; row-gap: 4px; }
   .nav-item { white-space: nowrap; }
   .sidebar-foot { display: none; }
   .toolbar { display: none; }
