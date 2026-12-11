@@ -39,7 +39,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 ## Usage
 
 ```bash
-aniworld "https://aniworld.to/anime/stream/goblin-slayer"    # whole series
+aniworld "https://aniworld.to/anime/goblin-slayer"           # whole series
 aniworld download -l "English Sub" --season 1 --episodes 1-3 <URL>
 aniworld download --limit 20M -j 16 -o ~/Videos <URL>
 aniworld search "goblin slayer"
