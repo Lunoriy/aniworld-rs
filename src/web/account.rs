@@ -105,6 +105,28 @@ impl Account {
             );
         }
 
+        // A failed sign-in redirects back to the form; read the message there.
+        let back = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        if back.contains("/login") {
+            let page = client
+                .get(format!("{BASE}/login"))
+                .header(USER_AGENT_HEADER, user_agent)
+                .header(COOKIE, cookie_header(&cookies))
+                .send()
+                .await
+                .context("reading the login error")?;
+            let body = page.text().await.unwrap_or_default();
+            bail!(
+                "{}",
+                form_error(&body).unwrap_or_else(|| "the login was rejected".to_string())
+            );
+        }
+
         let account = client
             .get(format!("{BASE}/account"))
             .header(USER_AGENT_HEADER, user_agent)
