@@ -435,10 +435,17 @@ pub async fn archive(State(web): State<Arc<Web>>, Query(query): Query<ZipQuery>)
         return fail(StatusCode::NOT_FOUND, "nothing to zip");
     }
     let name = zip_name(&term);
-    let mut response = Response::new(crate::web::zip::archive(entries));
+    let (body, length) = match crate::web::zip::archive(entries).await {
+        Ok(archive) => archive,
+        Err(err) => return fail(StatusCode::INTERNAL_SERVER_ERROR, format!("{err:#}")),
+    };
+    let mut response = Response::new(body);
     response
         .headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+    if let Ok(value) = HeaderValue::from_str(&length.to_string()) {
+        response.headers_mut().insert(header::CONTENT_LENGTH, value);
+    }
     if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}.zip\"")) {
         response
             .headers_mut()

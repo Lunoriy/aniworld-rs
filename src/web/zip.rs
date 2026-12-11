@@ -20,14 +20,48 @@ pub struct Entry {
 }
 
 /// Stream a ZIP of `entries` without buffering the archive.
-pub fn archive(entries: Vec<Entry>) -> Body {
+///
+/// The exact archive size is computed first so the response can carry a
+/// `Content-Length`; iOS Safari shows no progress and drops long chunked
+/// downloads without it.
+pub async fn archive(entries: Vec<Entry>) -> anyhow::Result<(Body, u64)> {
+    let mut offset: u64 = 0;
+    let mut central_len: u64 = 0;
+    for entry in &entries {
+        let size = tokio::fs::metadata(&entry.path).await?.len();
+        central_len += central_len_for(&entry.name, size, offset);
+        offset += local_len(&entry.name, size) + size;
+    }
+    let cd_offset = offset;
+    let total = cd_offset + central_len + end_len(entries.len() as u64, central_len, cd_offset);
+
     let (writer, reader) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
         if let Err(err) = write_archive(writer, entries).await {
             eprintln!("zip: {err:#}");
         }
     });
-    Body::from_stream(ReaderStream::new(reader))
+    Ok((Body::from_stream(ReaderStream::new(reader)), total))
+}
+
+fn local_len(name: &str, size: u64) -> u64 {
+    30 + name.len() as u64 + if size > u32::MAX as u64 { 20 } else { 0 }
+}
+
+fn central_len_for(name: &str, size: u64, offset: u64) -> u64 {
+    let big_size = size > u32::MAX as u64;
+    let big_offset = offset > u32::MAX as u64;
+    let extra = if big_size || big_offset {
+        4 + 16 + if big_offset { 8 } else { 0 }
+    } else {
+        0
+    };
+    46 + name.len() as u64 + extra
+}
+
+fn end_len(count: u64, cd_size: u64, cd_offset: u64) -> u64 {
+    let big = count > u16::MAX as u64 || cd_size > u32::MAX as u64 || cd_offset > u32::MAX as u64;
+    22 + if big { 56 + 20 } else { 0 }
 }
 
 async fn write_archive<W: AsyncWrite + Unpin>(mut out: W, entries: Vec<Entry>) -> Result<()> {

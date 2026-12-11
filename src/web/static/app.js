@@ -637,6 +637,12 @@ function initLibrary() {
 
   if (zipLink) {
     zipLink.addEventListener('click', (event) => {
+      // A home-screen web app cannot save downloads; Safari can.
+      if (window.navigator.standalone) {
+        event.preventDefault();
+        toast('Downloads need Safari. Open the address in Safari, not in the home-screen app.', 'error');
+        return;
+      }
       const count = zipLink.dataset.count || '0';
       const bytes = zipLink.dataset.bytes || '';
       const ok = confirm(`Pack ${count} file(s) (${bytes}) into one ZIP? Large archives take a while.`);
