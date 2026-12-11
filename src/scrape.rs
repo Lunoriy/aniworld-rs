@@ -57,11 +57,33 @@ impl Scraper {
         Ok(())
     }
 
-    /// Site search. AniWorld exposes a JSON endpoint; SerienStream returns HTML.
+    /// Site search. Both sites answer on `/api/search/suggest?term=`; the old
+    /// AniWorld form endpoint (`/ajax/search`) was removed with the 2026
+    /// redesign. The old calls stay as a fallback.
     pub async fn search(&self, site: Site, query: &str) -> Result<Vec<SearchHit>> {
         let query = query.trim();
         if query.is_empty() {
             return Ok(Vec::new());
+        }
+        let url = format!(
+            "{}/api/search/suggest?term={}",
+            site.base(),
+            urlencode(query)
+        );
+        let reply = self
+            .http
+            .text(
+                &url,
+                &[
+                    ("Accept", "application/json"),
+                    ("X-Requested-With", "XMLHttpRequest"),
+                ],
+            )
+            .await;
+        if let Ok(body) = reply {
+            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) {
+                return Ok(parse_search_json(&json, site));
+            }
         }
         match site {
             Site::AniWorld => {
@@ -110,10 +132,57 @@ fn first_attr(doc: &Html, css: &str, name: &str) -> Option<String> {
     doc.select(&sel(css)).next().and_then(|n| attr(n, name))
 }
 
+/// Read a `<meta property=…>` or `<meta name=…>` value from raw HTML.
+fn meta_content(html: &str, key: &str) -> Option<String> {
+    Regex::new(&format!(
+        r#"<meta[^>]+(?:property|name)="{}"[^>]+content="([^"]*)""#,
+        regex::escape(key)
+    ))
+    .ok()?
+    .captures(html)
+    .map(|c| html_escape::decode_html_entities(&c[1]).trim().to_string())
+    .filter(|s| !s.is_empty())
+}
+
+/// `data-track-key` on the new episode page: `de`, `ja+de` (German sub),
+/// `ja+en` (English sub), `en` (English dub).
+fn language_from_track(key: &str) -> Option<Language> {
+    match key.trim() {
+        "de" => Some(Language::GermanDub),
+        "ja+de" | "de+ja" => Some(Language::GermanSub),
+        "ja+en" | "en+ja" => Some(Language::EnglishSub),
+        "en" => Some(Language::EnglishDub),
+        _ => None,
+    }
+}
+
+/// `2002 – 2007` from the year links in `<p class="series-hero__meta">`.
+/// They are the first `/jahr/` links on the page.
+fn year_from_hero(html: &str) -> Option<String> {
+    let years: Vec<String> = Regex::new(r"/jahr/(\d{4})")
+        .ok()?
+        .captures_iter(html)
+        .take(2)
+        .map(|c| c[1].to_string())
+        .collect();
+    match years.as_slice() {
+        [] => None,
+        [one] => Some(one.clone()),
+        [first, second, ..] => {
+            if first == second {
+                Some(first.clone())
+            } else {
+                Some(format!("{first}-{second}"))
+            }
+        }
+    }
+}
+
 pub fn parse_series(html: &str, site: Site, url: &str) -> Series {
     let doc = Html::parse_document(html);
 
-    let title = first_text(&doc, ".series-title h1 span")
+    let title = first_text(&doc, ".series-hero__title")
+        .or_else(|| first_text(&doc, ".series-title h1 span"))
         .or_else(|| first_text(&doc, ".series-title h1"))
         .or_else(|| regex_capture(html, r#"<meta property="og:title" content="([^"]+)""#))
         .unwrap_or_else(|| {
@@ -129,7 +198,7 @@ pub fn parse_series(html: &str, site: Site, url: &str) -> Series {
         .and_then(|n| attr(n, "data-full-description"))
         .or_else(|| first_attr(&doc, "meta[name='description']", "content"));
 
-    let year = {
+    let year = year_from_hero(html).or_else(|| {
         let start = regex_capture(html, r#"itemprop="startDate"><a href="[^"]*?(\d{4})"#);
         let end = regex_capture(html, r#"itemprop="endDate"><a href="[^"]*?(\d{4})"#);
         match (start, end) {
@@ -137,26 +206,49 @@ pub fn parse_series(html: &str, site: Site, url: &str) -> Series {
             (Some(s), _) => Some(s),
             _ => None,
         }
-    };
+    });
 
-    let poster = first_attr(&doc, ".seriesCoverBox img", "data-src")
+    let poster = meta_content(html, "og:image")
+        .map(|src| absolutise(site, &src))
+        .or_else(|| first_attr(&doc, ".seriesCoverBox img", "data-src"))
         .or_else(|| first_attr(&doc, ".seriesCoverBox img", "src"))
         .map(|src| absolutise(site, &src));
 
     let imdb = Regex::new(r#"data-imdb="(tt\d+)""#)
         .unwrap()
         .captures(html)
+        .or_else(|| Regex::new(r"imdb\.com/title/(tt\d+)").unwrap().captures(html))
         .map(|c| c[1].to_string());
 
-    let mut genres: Vec<String> = doc
-        .select(&sel(".genres a[itemprop='genre']"))
-        .map(text_of)
-        .filter(|g| !g.is_empty())
-        .collect();
+    let mut genres: Vec<String> = {
+        let current: Vec<String> = doc
+            .select(&sel(".series-genre-tag"))
+            .map(text_of)
+            .filter(|g| !g.is_empty())
+            // The hidden "show more" button sits in the same element.
+            .filter(|g| g.len() <= 40 && !g.contains("weitere") && !g.starts_with('+'))
+            .collect();
+        if current.is_empty() {
+            doc.select(&sel(".genres a[itemprop='genre']"))
+                .map(text_of)
+                .filter(|g| !g.is_empty())
+                .collect()
+        } else {
+            current
+        }
+    };
     genres.dedup();
 
     let seasons = parse_season_links(html, site, url);
-    let title_clean = title.trim().to_string();
+    // SerienStream titles carry the page suffix ("Dark Staffel 1 | SerienStream (S.to)").
+    let title_clean = {
+        let head = title.split(" | ").next().unwrap_or(&title).trim();
+        Regex::new(r"(?i)\s+Staffel\s+\d+$")
+            .unwrap()
+            .replace(head, "")
+            .trim()
+            .to_string()
+    };
 
     Series {
         site,
@@ -175,7 +267,7 @@ pub fn parse_series(html: &str, site: Site, url: &str) -> Series {
 fn parse_season_links(html: &str, site: Site, url: &str) -> Vec<Season> {
     let prefix = regex::escape(site.series_prefix().trim_start_matches('/'));
     let page = Regex::new(&format!(
-        r#"href="(?:https?://[^"]*)?/{prefix}[^"/]+/staffel-(\d+)"#
+        r#"href="(?:https?://[^"]*)?/{prefix}(?:stream/)?[^"/]+/staffel-(\d+)"#
     ))
     .unwrap();
 
@@ -186,20 +278,25 @@ fn parse_season_links(html: &str, site: Site, url: &str) -> Vec<Season> {
     numbers.sort_unstable();
     numbers.dedup();
 
+    // Season URLs hang off the series root, also when the caller passed a
+    // season URL to `series()`.
+    let root = series_root(url);
     let mut seasons: Vec<Season> = numbers
         .into_iter()
         .map(|number| Season {
-            url: format!("{}/staffel-{}", url.trim_end_matches('/'), number),
+            url: format!("{root}/staffel-{number}"),
             number,
             are_movies: false,
             episodes: Vec::new(),
         })
         .collect();
 
-    let has_movies = html.contains("/filme\"") || html.contains("/filme/\"");
-    if has_movies {
+    let has_movies = html.contains("/staffel-0")
+        || html.contains("/filme\"")
+        || html.contains("/filme/\"");
+    if has_movies && !seasons.iter().any(|s| s.number == 0) {
         seasons.push(Season {
-            url: format!("{}/filme", url.trim_end_matches('/')),
+            url: format!("{root}/filme"),
             number: 0,
             are_movies: true,
             episodes: Vec::new(),
@@ -208,25 +305,54 @@ fn parse_season_links(html: &str, site: Site, url: &str) -> Vec<Season> {
     seasons
 }
 
+/// Strip a season or film suffix from a series URL.
+fn series_root(url: &str) -> String {
+    let mut base = url.trim_end_matches('/').to_string();
+    for marker in ["/staffel-", "/filme"] {
+        if let Some(idx) = base.rfind(marker) {
+            base.truncate(idx);
+            break;
+        }
+    }
+    base
+}
+
 /// Parse the episode table of a season page.
 pub fn parse_season(html: &str, site: Site, url: &str, number: u32, movies: bool) -> Season {
     let doc = Html::parse_document(html);
     let mut episodes = Vec::new();
 
-    let row_sel = sel("tr[itemtype='http://schema.org/Episode']");
-    let rows: Vec<ElementRef<'_>> = doc.select(&row_sel).collect();
-    let rows = if rows.is_empty() {
-        // Older/alternate markup: rows carry itemprop="episode".
-        doc.select(&sel("tr[itemprop='episode']")).collect()
-    } else {
-        rows
+    let rows: Vec<ElementRef<'_>> = {
+        // 2026 redesign: `tr.episode-row` with an onclick URL.
+        let current: Vec<ElementRef<'_>> = doc.select(&sel("tr.episode-row")).collect();
+        if !current.is_empty() {
+            current
+        } else {
+            let rows: Vec<ElementRef<'_>> = doc
+                .select(&sel("tr[itemtype='http://schema.org/Episode']"))
+                .collect();
+            if rows.is_empty() {
+                // Older/alternate markup: rows carry itemprop="episode".
+                doc.select(&sel("tr[itemprop='episode']")).collect()
+            } else {
+                rows
+            }
+        }
     };
 
     for row in rows {
-        let href = row
-            .select(&sel("a[itemprop='url']"))
-            .next()
-            .and_then(|a| attr(a, "href"))
+        let href = attr(row, "onclick")
+            .and_then(|js| {
+                Regex::new(r"window\.location\s*=\s*'([^']+)'")
+                    .ok()
+                    .and_then(|re| re.captures(&js))
+                    .map(|c| c[1].to_string())
+            })
+            .or_else(|| {
+                row.select(&sel("a[itemprop='url']"))
+                    .next()
+                    .and_then(|a| attr(a, "href"))
+            })
             .or_else(|| {
                 row.select(&sel("a[href*='episode-']"))
                     .next()
@@ -242,22 +368,61 @@ pub fn parse_season(html: &str, site: Site, url: &str, number: u32, movies: bool
         let episode_url = absolutise(site, &href);
 
         let ep_number = row
-            .select(&sel("meta[itemprop='episodeNumber']"))
+            .select(&sel(".episode-number-cell"))
             .next()
-            .and_then(|m| attr(m, "content"))
-            .and_then(|c| c.trim().parse::<u32>().ok())
+            .map(text_of)
+            .and_then(|t| t.trim().parse::<u32>().ok())
+            .or_else(|| {
+                row.select(&sel("meta[itemprop='episodeNumber']"))
+                    .next()
+                    .and_then(|m| attr(m, "content"))
+                    .and_then(|c| c.trim().parse::<u32>().ok())
+            })
             .or_else(|| attr(row, "data-episode-season-id").and_then(|v| v.parse().ok()))
             .or_else(|| trailing_number(&episode_url))
             .unwrap_or(0);
 
-        let title_de = row.select(&sel(".seasonEpisodeTitle strong")).next().map(text_of);
-        let title_en = row
-            .select(&sel(".seasonEpisodeTitle span"))
+        let titled = |node: ElementRef<'_>| {
+            attr(node, "title")
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| text_of(node))
+        };
+        let title_de = row
+            .select(&sel(".episode-title-ger"))
             .next()
-            .map(text_of)
+            .map(titled)
+            .filter(|t| !t.is_empty())
+            .or_else(|| row.select(&sel(".seasonEpisodeTitle strong")).next().map(text_of));
+        let title_en = row
+            .select(&sel(".episode-title-eng"))
+            .next()
+            .map(titled)
+            .filter(|t| !t.is_empty())
+            .or_else(|| {
+                row.select(&sel(".seasonEpisodeTitle span"))
+                    .next()
+                    .map(text_of)
+            })
             .or_else(|| title_de.clone());
 
-        let languages: Vec<Language> = row
+        let mut languages: Vec<Language> = Vec::new();
+        for chip in row.select(&sel(".lang-chip")) {
+            let class = attr(chip, "class").unwrap_or_default();
+            let flag = chip
+                .select(&sel("use"))
+                .next()
+                .and_then(|u| attr(u, "href"))
+                .unwrap_or_default();
+            let english = flag.contains("english");
+            let dub = class.contains("dub");
+            languages.push(match (dub, english) {
+                (true, false) => Language::GermanDub,
+                (false, false) => Language::GermanSub,
+                (false, true) => Language::EnglishSub,
+                (true, true) => Language::EnglishDub,
+            });
+        }
+        let flags: Vec<Language> = row
             .select(&sel("img"))
             .filter_map(|img| attr(img, "src"))
             .filter(|src| src.contains("/public/img/"))
@@ -266,6 +431,7 @@ pub fn parse_season(html: &str, site: Site, url: &str, number: u32, movies: bool
                 language_from_flag(stem)
             })
             .collect();
+        languages.extend(flags);
 
         episodes.push(Episode {
             url: episode_url,
@@ -301,6 +467,32 @@ fn language_from_flag(stem: &str) -> Option<Language> {
 pub fn parse_providers(html: &str, page_url: &str) -> BTreeMap<Language, BTreeMap<String, String>> {
     let doc = Html::parse_document(html);
     let mut out: BTreeMap<Language, BTreeMap<String, String>> = BTreeMap::new();
+
+    // 2026 redesign: one list item per hoster, tagged with the track and the
+    // play URL that redirects to the hoster.
+    for item in doc.select(&sel("li.hb-host-li")) {
+        let lang = attr(item, "data-track-key")
+            .and_then(|k| language_from_track(&k))
+            .or_else(|| attr(item, "data-language-id").and_then(|v| Language::from_key(&v)));
+        let Some(lang) = lang else { continue };
+        let Some(link) = item.select(&sel(".hb-host-item")).next() else {
+            continue;
+        };
+        let Some(href) = attr(link, "data-play-url").filter(|h| !h.is_empty()) else {
+            continue;
+        };
+        let provider = attr(link, "data-provider-name")
+            .filter(|p| !p.trim().is_empty())
+            .or_else(|| {
+                item.select(&sel(".hb-item__text"))
+                    .next()
+                    .map(text_of)
+            });
+        let Some(provider) = provider else { continue };
+        out.entry(lang)
+            .or_default()
+            .insert(provider.trim().to_string(), absolutise_url(page_url, &href));
+    }
 
     for item in doc.select(&sel("li[data-lang-key]")) {
         let Some(lang) = attr(item, "data-lang-key").and_then(|k| Language::from_key(&k)) else {
@@ -351,6 +543,29 @@ fn strip_tags(value: &str) -> String {
 }
 
 pub fn parse_search_json(value: &serde_json::Value, site: Site) -> Vec<SearchHit> {
+    // 2026 redesign: `{"shows":[{"name":…,"url":"/anime/slug"}]}`.
+    if let Some(shows) = value.get("shows").and_then(|v| v.as_array()) {
+        let mut hits = Vec::new();
+        for item in shows {
+            let title = strip_tags(item.get("name").and_then(|v| v.as_str()).unwrap_or(""));
+            let link = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if title.is_empty() || link.is_empty() {
+                continue;
+            }
+            let url = absolutise(site, link);
+            if !matches!(Target::parse(&url), Ok(Target::Series { .. })) {
+                continue;
+            }
+            hits.push(SearchHit {
+                title,
+                url,
+                description: None,
+                site,
+            });
+        }
+        return hits;
+    }
+
     let items: Vec<&serde_json::Value> = match value {
         serde_json::Value::Array(items) => items.iter().collect(),
         serde_json::Value::Object(_) => vec![value],
@@ -640,7 +855,7 @@ mod tests {
         ]);
         let hits = parse_search_json(&json, Site::AniWorld);
         assert_eq!(hits.len(), 2);
-        assert_eq!(hits[0].url, "https://aniworld.to/anime/stream/goblin-slayer");
+        assert_eq!(hits[0].url, "https://aniworld.to/anime/goblin-slayer");
     }
 
     #[test]

@@ -41,11 +41,12 @@ impl Site {
         }
     }
 
-    /// Series URLs live under `/anime/stream/<slug>` on AniWorld and
-    /// `/serie/<slug>` on SerienStream.
+    /// Series URLs live under `/anime/<slug>` on AniWorld and `/serie/<slug>`
+    /// on SerienStream. The old AniWorld path `/anime/stream/<slug>` still
+    /// parses, but new URLs are written without `stream`.
     pub fn series_prefix(self) -> &'static str {
         match self {
-            Site::AniWorld => "/anime/stream/",
+            Site::AniWorld => "/anime/",
             Site::SerienStream => "/serie/",
         }
     }
@@ -116,13 +117,18 @@ impl Target {
         let site = Site::from_host(host).ok_or_else(|| anyhow::anyhow!("unsupported host: {host}"))?;
 
         let segments: Vec<&str> = parts.filter(|s| !s.is_empty()).collect();
-        // AniWorld: anime/stream/<slug>/... ; SerienStream: serie/<slug>/... (or serie/stream/<slug>)
+        // AniWorld: anime/<slug>/... (older links: anime/stream/<slug>/...) ;
+        // SerienStream: serie/<slug>/... (or serie/stream/<slug>)
         let (slug, idx) = match site {
             Site::AniWorld => {
-                if segments.first() != Some(&"anime") || segments.get(1) != Some(&"stream") {
+                if segments.first() != Some(&"anime") {
                     bail!("not an AniWorld series URL: {input}");
                 }
-                (segments.get(2).copied(), 3)
+                if segments.get(1) == Some(&"stream") {
+                    (segments.get(2).copied(), 3)
+                } else {
+                    (segments.get(1).copied(), 2)
+                }
             }
             Site::SerienStream => {
                 if segments.first() != Some(&"serie") {
@@ -326,19 +332,25 @@ mod tests {
             series,
             Target::Series {
                 site: Site::AniWorld,
-                url: "https://aniworld.to/anime/stream/goblin-slayer".into(),
+                url: "https://aniworld.to/anime/goblin-slayer".into(),
                 slug: "goblin-slayer".into()
             }
         );
 
+        // Older links keep working and are rewritten to the new path.
+        assert_eq!(
+            Target::parse("https://aniworld.to/anime/stream/goblin-slayer")
+                .unwrap()
+                .url(),
+            "https://aniworld.to/anime/goblin-slayer"
+        );
+
         let season =
-            Target::parse("https://www.aniworld.to/anime/stream/goblin-slayer/staffel-2/").unwrap();
+            Target::parse("https://www.aniworld.to/anime/goblin-slayer/staffel-2/").unwrap();
         assert!(matches!(season, Target::Season { season: 2, .. }));
 
-        let episode = Target::parse(
-            "http://aniworld.to/anime/stream/goblin-slayer/staffel-1/episode-7",
-        )
-        .unwrap();
+        let episode = Target::parse("http://aniworld.to/anime/goblin-slayer/staffel-1/episode-7")
+            .unwrap();
         assert!(matches!(
             episode,
             Target::Episode {
@@ -349,13 +361,23 @@ mod tests {
             }
         ));
 
-        let movie =
-            Target::parse("https://aniworld.to/anime/stream/goblin-slayer/filme/film-2").unwrap();
+        let movie = Target::parse("https://aniworld.to/anime/goblin-slayer/filme/film-2").unwrap();
         assert!(matches!(
             movie,
             Target::Episode {
                 number: 2,
                 movies: true,
+                season: 0,
+                ..
+            }
+        ));
+
+        // The redesign keeps films and OVAs in season 0.
+        let ova = Target::parse("https://aniworld.to/anime/goblin-slayer/staffel-0/episode-6").unwrap();
+        assert!(matches!(
+            ova,
+            Target::Episode {
+                number: 6,
                 season: 0,
                 ..
             }
@@ -370,7 +392,7 @@ mod tests {
             t.url(),
             "https://serienstream.to/serie/dark/staffel-1/episode-1"
         );
-        assert!(Target::parse("https://example.com/anime/stream/x").is_err());
+        assert!(Target::parse("https://example.com/anime/x").is_err());
     }
 
     #[test]
