@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context as _, Result};
 use serde::{Deserialize, Serialize};
@@ -487,7 +487,11 @@ impl Web {
                 let result = engine
                     .download_episode_with_language(id, &series, &episode, None, language)
                     .await;
-                relay.await.ok();
+                // The engine owns the event sender; the relay only stops when
+                // every sender is gone. Keep a timeout so a stuck sender can
+                // never hold the semaphore permit forever.
+                drop(engine);
+                let _ = tokio::time::timeout(Duration::from_secs(10), relay).await;
 
                 match result {
                     Ok(path) => {
