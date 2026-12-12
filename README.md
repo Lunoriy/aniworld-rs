@@ -1,42 +1,48 @@
 # aniworld-rs
 
-Native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader): parallel HLS downloads from aniworld.to and serienstream.to, a terminal dashboard and a local web UI. One binary, no Python.
+A native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
+It downloads series from aniworld.to and serienstream.to with parallel HLS
+segments. It ships a terminal dashboard, a command line and a small web UI for
+the phone. One binary, no Python.
 
-![Dashboard](screenshots/04-download.png)
+![Terminal dashboard](screenshots/04-download.png)
 
 ![Web UI](screenshots/web-01-home.png)
 
 ## Features
 
 - Parallel HLS segments with resume, retries and an optional bandwidth limit
-- Language tracks (German/English dub and sub), VOE extraction, hoster fallback
-- Terminal dashboard (`tui`): browse, queue with live progress, system panel
+- Language tracks (German and English, dub and sub), VOE extraction, hoster fallback
+- Terminal dashboard (`tui`): browse, queue, live progress, system panel
 - Web UI (`web`): search, live queue, library playback, autosync, settings
-- Jellyfin-style naming, ffmpeg muxing (without ffmpeg raw `.ts` files are kept)
+- AniWorld login to show your watchlist
+- Jellyfin-style naming and ffmpeg muxing (without ffmpeg the raw stream is kept)
+- Phone layout: one column, large tap targets, tables as cards, full screen player
 
-## Build
+## Install
 
-Requires Rust 1.78+. `ffmpeg` is optional.
+Download the archive for your system from the releases page, unpack it and run
+`./install.sh`. It installs `aniworld` and `aniworld-w` into `/usr/local/bin`:
+
+```bash
+tar xf aniworld-rs-0.1.0-linux-x86_64.tar.gz
+cd aniworld-rs-0.1.0-linux-x86_64
+sudo ./install.sh
+```
+
+From source, with Rust 1.78 or newer:
 
 ```bash
 cargo build --release
+sudo install -Dm755 target/release/aniworld /usr/local/bin/aniworld
 ```
 
-Windows (mingw-w64 toolchain):
+On Arch Linux the package in `dist/` also builds with `makepkg -si`.
 
-```powershell
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --target x86_64-pc-windows-gnu
-```
+`ffmpeg` is optional. Install it to get `.mp4` or `.mkv` files; without it the
+episode stays a raw stream file.
 
-Linux, static binary that runs on any distribution (Arch, Debian, Fedora, …):
-
-```bash
-rustup target add x86_64-unknown-linux-musl
-cargo build --release --target x86_64-unknown-linux-musl
-```
-
-## Usage
+## Quick start
 
 ```bash
 aniworld "https://aniworld.to/anime/goblin-slayer"           # whole series
@@ -46,29 +52,29 @@ aniworld search "goblin slayer"
 aniworld info <URL>
 aniworld tui
 aniworld web --port 8080        # http://127.0.0.1:8080
-aniworld web --host 0.0.0.0     # also reachable from your phone on the same network
+aniworld web --host 0.0.0.0     # also reachable from other devices
 ```
 
-A bare URL is treated as `download`. `aniworld-w` in the release ZIP is just `aniworld web`.
+A bare URL is treated as `download`. `aniworld-w` is the same as `aniworld web`.
 
-### Phone
+## Web UI
 
-iOS does not run native Linux or Windows binaries, and this tool needs no jailbreak: the downloader runs on a Linux machine and the iPhone only opens the web UI in Safari.
+`aniworld web --host 0.0.0.0` prints its network address, for example
+`http://192.168.1.20:8080`. Open that address on the phone in the same network.
+The layout is built for narrow screens, so it works in Safari and in a
+home-screen web app.
 
-Only an iPhone, no PC? Use a free GitHub Codespace (120 hours per month):
+The UI has no login. It listens on `127.0.0.1` by default. Use `--host 0.0.0.0`
+only in a network you trust. To reach it from outside your network, put it
+behind your own tunnel or reverse proxy with access control.
 
-1. Open the repository on github.com, tap **Code → Codespaces → Create codespace on main**.
-2. In the codespace terminal run `./scripts/serve.sh`.
-3. Open the **Ports** tab, set port `8080` to **Public**, then tap the forwarded address.
-4. In Safari use **Share → Add to Home Screen**.
-
-Downloads are stored in the codespace and play in the web UI. A free codespace stops after about 30 idle minutes and has 15 GB of storage.
-
-With a PC, NAS or Raspberry Pi, run `aniworld web --host 0.0.0.0`; it prints its network address, for example `http://192.168.1.20:8080`.
+The library page packs every file, or every filtered file, into one ZIP. On iOS
+use Safari; a home-screen web app cannot save downloads.
 
 ## Configuration
 
-CLI flags override these environment variables:
+Command line flags override these environment variables. The web UI stores its
+own settings on top of them.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -83,13 +89,31 @@ CLI flags override these environment variables:
 | `ANIWORLD_JOBS` | `2` | episodes downloaded at once |
 | `ANIWORLD_RESUME` | `1` | reuse partial downloads |
 | `ANIWORLD_SEASON_EPISODE_NUMBERS` | `0` | keep the site's seasonal index instead of the absolute number |
+| `ANIWORLD_WEB_STATE` | `~/.config/aniworld-rs/web.json` | settings, queue and watchlist file |
 
-The web UI keeps settings and the watchlist in `~/.config/aniworld-rs/web.json` (`ANIWORLD_WEB_STATE` overrides the path) and has no login, so it binds to `127.0.0.1` by default.
+## Build targets
+
+Linux, static binary that runs on any distribution:
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+Windows, with the mingw-w64 toolchain:
+
+```powershell
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --target x86_64-pc-windows-gnu
+```
 
 ## Scope
 
-AniWorld and SerienStream are ported along the whole video path: search, seasons, languages, hoster extraction, parallel download, resume, muxing, TUI and web UI. Not ported: the other ten sites, Discord bot, manga, multi-user/SSO, API keys.
+AniWorld and SerienStream are ported along the whole video path: search, seasons,
+languages, hoster extraction, parallel download, resume, muxing, TUI and web UI.
+Not ported: the other ten sites, Discord bot, manga, multi-user or SSO, API keys.
 
 ## Disclaimer
 
-Client-side downloader. You are responsible for how you use it and for the terms of the services involved. MIT licensed.
+This is a client-side downloader. You are responsible for how you use it and for
+the terms of the services involved. MIT licensed.
