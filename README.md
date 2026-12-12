@@ -37,8 +37,6 @@ cargo build --release
 sudo install -Dm755 target/release/aniworld /usr/local/bin/aniworld
 ```
 
-On Arch Linux the package in `dist/` also builds with `makepkg -si`.
-
 `ffmpeg` is optional. Install it to get `.mp4` or `.mkv` files; without it the
 episode stays a raw stream file.
 

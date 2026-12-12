@@ -7,8 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const https = require('node:https');
-const http = require('node:http');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const { version } = require('./package.json');
@@ -23,46 +22,38 @@ if (process.env.ANIWORLD_SKIP_DOWNLOAD === '1') {
   process.exit(0);
 }
 
-if (process.platform !== 'linux' || process.arch !== 'x64') {
-  console.error(`aniworld: no prebuilt binary for ${process.platform}-${process.arch}. Build from source instead.`);
-  process.exit(0);
+async function fetchBytes(link, required) {
+  const response = await fetch(link, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(60000),
+    headers: { 'user-agent': 'aniworld-rs-npm' },
+  });
+  if (!response.ok) {
+    if (response.status === 404 && !required) return null;
+    throw new Error(`${response.status} ${response.statusText} for ${link}`);
+  }
+  return Buffer.from(await response.arrayBuffer());
 }
 
-function get(link, redirects = 0) {
-  return new Promise((resolve, reject) => {
-    if (redirects > 6) { reject(new Error('too many redirects')); return; }
-    const client = link.startsWith('http:') ? http : https;
-    client.get(link, { headers: { 'user-agent': 'aniworld-rs-npm' } }, (response) => {
-      if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
-        response.resume();
-        resolve(get(response.headers.location, redirects + 1));
-        return;
-      }
-      if (response.statusCode !== 200) {
-        response.resume();
-        reject(new Error(`${response.statusCode} for ${link}`));
-        return;
-      }
-      resolve(response);
-    }).on('error', reject);
-  });
-}
+const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 
 async function download() {
-  const response = await get(url);
-  const archive = path.join(os.tmpdir(), `aniworld-rs-${version}.tar.gz`);
-  await new Promise((resolve, reject) => {
-    const out = fs.createWriteStream(archive);
-    response.pipe(out);
-    out.on('finish', resolve);
-    out.on('error', reject);
-    response.on('error', reject);
-  });
+  const archive = await fetchBytes(url, true);
+  const sidecar = await fetchBytes(`${url}.sha256`, false).catch(() => null);
+  if (!sidecar) {
+    console.warn('aniworld: no .sha256 next to the archive, the file is not checked');
+  } else if (sidecar.toString('utf8').trim().split(/\s+/)[0].toLowerCase() !== sha256(archive)) {
+    throw new Error(`checksum mismatch for ${url}`);
+  }
 
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aniworld-'));
+  const file = path.join(dir, asset);
+  fs.writeFileSync(file, archive);
   fs.rmSync(vendor, { recursive: true, force: true });
   fs.mkdirSync(vendor, { recursive: true });
-  execFileSync('tar', ['-xzf', archive, '-C', vendor, '--strip-components=1', 'aniworld-rs-' + version + '-linux-x86_64/aniworld']);
-  fs.rmSync(archive, { force: true });
+  // The archive holds <name>/aniworld; the name changes with the version.
+  execFileSync('tar', ['-xzf', file, '-C', vendor, '--strip-components=1', '--wildcards', '*/aniworld']);
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.chmodSync(target, 0o755);
   execFileSync(target, ['--version'], { stdio: 'ignore' });
   console.log('aniworld: installed ' + target);
