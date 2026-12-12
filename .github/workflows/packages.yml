@@ -45,14 +45,14 @@ jobs:
       - name: Build
         run: cargo build --release --target x86_64-pc-windows-msvc
       - name: Run the binary
-        run: .\target\x86_64-pc-windows-msvc\release\aniworld.exe --version
+        run: .\target\x86_64-pc-windows-msvc\release\aniworld-rs.exe --version
       - name: Pack
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           $name = "aniworld-rs-$version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/aniworld.exe" "dist/$name/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/aniworld-rs.exe" "dist/$name/aniworld.exe"
           Copy-Item packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE, "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
