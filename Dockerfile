@@ -1,5 +1,5 @@
 # Build from source, then ship the binary with ffmpeg in a small image.
-FROM rust:1.82-bookworm AS build
+FROM rust:bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
