@@ -1,5 +1,10 @@
 # aniworld-rs
 
+[![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/Lunoriy/aniworld-rs)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
+[![Packages](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml/badge.svg)](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml)
+
 A native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
 It downloads series from aniworld.to and serienstream.to with parallel HLS
 segments. It ships a terminal dashboard, a command line and a small web UI for
