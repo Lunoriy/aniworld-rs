@@ -521,70 +521,174 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px
 .toast.error { border-color: #4a2a2a; color: #f3b4b0; }
 
 /* ---------- narrow ---------- */
+/* Phone layout: one column, a sticky top bar, thumb-sized controls and
+tables that turn into cards. */
 @media (max-width: 760px) {
-  /* One column: let the rows hug their content instead of stretching. */
-  .shell { grid-template-columns: 1fr; align-content: start; }
+  body { font-size: 14px; }
+  .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
+
+  /* Top bar. The nav scrolls sideways, so six items stay on one line. */
   .sidebar {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 30;
     height: auto;
     flex-direction: row;
     align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
+    gap: 8px;
+    padding: 6px max(10px, env(safe-area-inset-left)) 6px max(10px, env(safe-area-inset-right));
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    flex-wrap: wrap;
-    overflow-x: visible;
+    background: rgba(11, 13, 17, .94);
+    backdrop-filter: blur(10px);
   }
-  .brand { padding: 0; white-space: nowrap; }
-  .nav { flex-direction: row; flex-wrap: wrap; row-gap: 4px; }
-  .nav-item { white-space: nowrap; }
+  .brand { display: none; }
+  .brand span { display: none; }
+  .nav {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-item {
+    min-height: 38px;
+    padding: 0 11px;
+    align-items: center;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .nav-item.active { box-shadow: inset 0 -2px 0 var(--accent); background: none; }
   .sidebar-foot { display: none; }
   .toolbar { display: none; }
-  .page { padding: 16px; }
+
+  .page {
+    padding: 14px max(12px, env(safe-area-inset-left)) max(28px, env(safe-area-inset-bottom));
+  }
+  .page-header { gap: 10px; margin-bottom: 14px; }
+  .page-header h1 { font-size: 18px; }
+  .page-sub { font-size: 12px; }
+
+  /* Thumb-sized controls. iOS does not zoom when a field is at least 16px. */
+  button { height: 40px; padding: 0 14px; font-size: 13.5px; }
+  button.small, a.button { height: 36px; padding: 0 12px; font-size: 12.5px; }
+  input, select, textarea { height: 40px; font-size: 16px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
+
+  .searchrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .searchrow input { grid-column: 1 / -1; width: 100%; }
+  .searchrow select { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }
-  .result { grid-template-columns: minmax(0, 1fr) auto; }
+  fieldset { padding: 12px; }
+
+  .results { border: 0; border-radius: 0; overflow: visible; }
+  .result {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
   .result .site { display: none; }
-  .series-head { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
-  .poster { width: 96px; }
+  .result h3 { font-size: 14px; }
+  .result p { white-space: normal; }
+
+  .series-head { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .poster { width: 88px; }
+  .series-head h1 { font-size: 18px; }
+  .desc { -webkit-line-clamp: 4; }
+  .statline { gap: 6px 14px; }
   .statline .speed { margin-left: 0; }
-  /* iOS zooms the page when a field below 16px gets focus. */
-  input, select, textarea { font-size: 16px; }
-  .searchrow input { font-size: 16px; }
-  .sidebar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
-  .page { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
-  .toast { bottom: max(18px, env(safe-area-inset-bottom)); }
-  /* Tables become cards; a 700px episode table does not fit a phone. */
-  table { border: 0; background: transparent; }
+
+  /* Season tabs scroll sideways instead of widening the page. */
+  .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+  .toolbar-inline { gap: 8px; }
+  .toolbar-inline .spacer { display: none; }
+  .toolbar-inline .sel { flex: 1 0 100%; order: 0; margin-top: -2px; }
+  .toolbar-inline button { flex: 1 1 0; }
+  .toolbar-inline select, .toolbar-inline input { flex: 1 1 0; }
+
+  /* Tables become cards; a 700px row does not fit a phone. */
+  table, tbody { display: block; border: 0; background: none; }
   thead { display: none; }
   tbody tr {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 2px 8px;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
+    gap: 6px 8px;
+    margin-bottom: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
     background: var(--panel);
   }
+  tbody tr:hover { background: var(--panel); }
   tbody td { display: block; padding: 0; border: 0; }
-  tbody td:nth-child(1) { grid-column: 1; grid-row: 1 / span 3; padding-top: 2px; }
-  tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
-  tbody td:nth-child(3) { grid-column: 2; grid-row: 2; white-space: normal; }
-  tbody td:nth-child(4) { grid-column: 2; grid-row: 3; }
-  tbody td:nth-child(5) { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
-  tbody td:nth-child(n + 6) { grid-column: 2 / span 2; }
-  tbody td.actions, tbody td.right { text-align: right; }
-  /* Library rows: name, series and size on one card, actions underneath. */
+  td.actions, td.right { text-align: right; }
+
+  /* Episodes: check, number and button on top, title and languages below. */
+  #series-view tbody tr { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; }
+  #series-view td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  #series-view td:nth-child(2) { grid-column: 2; grid-row: 1; }
+  #series-view td:nth-child(3) { grid-column: 1 / span 2; grid-row: 2; font-size: 13.5px; }
+  #series-view td:nth-child(4) { grid-column: 1 / span 2; grid-row: 3; }
+  #series-view td:nth-child(5) { grid-column: 3; grid-row: 1 / span 2; justify-self: end; }
+
+  /* Queue: title, state, bar, then language, speed and actions. */
+  #queue-list tbody tr { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  #queue-list td, #queue-list td:first-child { width: auto; }
+  #queue-list .q-what { grid-column: 1 / -1; grid-row: 1; }
+  #queue-list .q-state { grid-column: 4; grid-row: 1; justify-self: end; }
+  #queue-list .q-progress { grid-column: 1 / -1; grid-row: 2; }
+  #queue-list .q-lang { grid-column: 1; grid-row: 3; }
+  #queue-list .q-speed { grid-column: 2; grid-row: 3; text-align: right; }
+  #queue-list .q-eta { display: none; }
+  #queue-list .q-actions { grid-column: 3 / -1; grid-row: 3; justify-self: end; }
+  #queue-list .progress { min-width: 0; }
+
+  /* Library: name and size on top, series below, buttons underneath. */
   tr.lib-row { grid-template-columns: minmax(0, 1fr) auto; }
   .lib-row td.lib-name { grid-column: 1; grid-row: 1; }
   .lib-row td.lib-series { grid-column: 1; grid-row: 2; color: var(--muted); font-size: 12px; }
   .lib-row td.lib-size { grid-column: 2; grid-row: 1; text-align: right; }
   .lib-row td.lib-season, .lib-row td.lib-added { display: none; }
-  .lib-row td.lib-actions { grid-column: 1 / span 2; grid-row: 3; text-align: left; padding-top: 4px; }
-  /* Season tabs scroll sideways instead of widening the page. */
-  .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: 0 0 auto; white-space: nowrap; }
+  .lib-row td.lib-actions { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 6px; padding-top: 4px; }
+  .lib-row td.lib-actions > * { flex: 1 1 0; justify-content: center; margin: 0; }
+
+  /* Autosync: series on top, note under it, buttons under that. */
+  #watched-list tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .w-series { grid-column: 1; grid-row: 1; }
+  .w-checked { display: none; }
+  .w-note { grid-column: 1; grid-row: 2; font-size: 12px; }
+  .w-actions { grid-column: 1; grid-row: 3; display: flex; gap: 6px; justify-content: flex-end; }
+
+  /* The player fills the phone screen. */
+  dialog.player {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
+  dialog.player[open] { display: flex; flex-direction: column; gap: 8px; }
+  .player video { flex: 1 1 auto; width: 100%; max-height: none; object-fit: contain; }
+
+  .toast { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: none; }
+}
+
+@media (max-width: 400px) {
+  .series-head { grid-template-columns: 72px minmax(0, 1fr); }
+  .poster { width: 72px; }
+  #queue-list .q-speed { display: none; }
+  #queue-list .q-actions { grid-column: 2 / -1; }
+  .watch-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
 }
 
 /* Watchlist */
