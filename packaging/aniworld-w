@@ -1,0 +1,9 @@
+#!/bin/sh
+# Start the web UI. Arguments are passed through:
+#   aniworld-w --port 9000
+#   aniworld-w --host 0.0.0.0
+here=$(dirname "$(readlink -f "$0")")
+if [ -x "$here/aniworld" ]; then
+	exec "$here/aniworld" web "$@"
+fi
+exec aniworld web "$@"
