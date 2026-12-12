@@ -35,6 +35,7 @@ jobs:
         with:
           name: linux
           path: dist/*
+          if-no-files-found: error
 
   windows:
     name: windows archive
@@ -43,9 +44,38 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
+        # Static C runtime: no VC++ redistributable on the user's PC.
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Check that the exe needs no extra runtime
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/aniworld-rs.exe"
+          $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
+          if ($text.Contains('VCRUNTIME140')) { throw 'the exe still imports VCRUNTIME140.dll' }
+          Write-Host 'no VC++ runtime DLL import'
       - name: Run the binary
         run: .\target\x86_64-pc-windows-msvc\release\aniworld-rs.exe --version
+      - name: Run the web UI
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/aniworld-rs.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList 'web', '--host', '127.0.0.1', '--port', '8099' -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8099/' -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw 'the web UI did not answer on port 8099' }
+            Write-Host 'web UI answered with 200'
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
       - name: Pack
         shell: pwsh
         run: |
@@ -53,7 +83,7 @@ jobs:
           $name = "aniworld-rs-$version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/aniworld-rs.exe" "dist/$name/aniworld.exe"
-          Copy-Item -Path packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE -Destination "dist/$name/"
+          Copy-Item -Path packaging/install.cmd, packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE -Destination "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Set-Content "dist/$name.zip.sha256" -Encoding ascii
@@ -61,6 +91,7 @@ jobs:
         with:
           name: windows
           path: dist/*
+          if-no-files-found: error
 
   release:
     name: release assets
@@ -95,12 +126,11 @@ jobs:
             sudo ./install.sh
             ```
 
-            Windows (PowerShell, installs for the current user):
+            Windows: right-click the `.zip`, choose "Extract All", open the new
+            folder and run:
 
             ```powershell
-            Expand-Archive aniworld-rs-*.zip -DestinationPath .
-            cd aniworld-rs-*-windows-x86_64
-            .\install.ps1
+            .\install.cmd
             ```
 
             Container:

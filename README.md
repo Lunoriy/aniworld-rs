@@ -31,15 +31,17 @@ cd aniworld-rs-*-linux-x86_64
 sudo ./install.sh
 ```
 
-Windows (PowerShell 5.1 or newer), installs `aniworld.exe` and `aniworld-w.cmd`
-into `%LOCALAPPDATA%\Programs\aniworld` and adds that folder to your user
-`PATH`:
+Windows x86_64: right-click the `.zip` in Explorer, choose "Extract All", open
+the new folder and run `install.cmd`:
 
 ```powershell
-Expand-Archive aniworld-rs-*-windows-x86_64.zip -DestinationPath .
-cd aniworld-rs-*-windows-x86_64
-.\install.ps1
+.\install.cmd
 ```
+
+It installs `aniworld.exe` and `aniworld-w.cmd` into
+`%LOCALAPPDATA%\Programs\aniworld` and adds that folder to your user `PATH`.
+`install.cmd` starts `install.ps1` with the script policy bypassed, so the
+default Windows setting does not block it.
 
 From source, with Rust 1.78 or newer:
 
@@ -48,7 +50,8 @@ cargo build --release
 ```
 
 `ffmpeg` is optional. Install it to get `.mp4` or `.mkv` files; without it the
-episode stays a raw stream file.
+episode stays a raw stream file. On Windows: `winget install Gyan.FFmpeg`, then
+open a new terminal.
 
 ## Packages
 

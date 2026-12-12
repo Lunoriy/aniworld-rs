@@ -197,9 +197,15 @@ fn env_path(key: &str) -> Option<PathBuf> {
 }
 
 pub fn home_dir() -> PathBuf {
-    // `HOME` is the POSIX convention; Windows shells only set the others, and a
-    // packaged build has to find the user profile there too.
-    for key in ["HOME", "USERPROFILE"] {
+    // `HOME` is the POSIX convention. Windows uses `USERPROFILE`: Git Bash sets
+    // HOME to a POSIX path such as /c/Users/name, which Windows would resolve
+    // to C:\c\Users\name instead of the real profile.
+    let keys: &[&str] = if cfg!(windows) {
+        &["USERPROFILE"]
+    } else {
+        &["HOME"]
+    };
+    for key in keys {
         if let Some(value) = env::var_os(key) {
             let path = PathBuf::from(value);
             if !path.as_os_str().is_empty() {

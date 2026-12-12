@@ -1,6 +1,6 @@
 {
   "name": "@lunoriy/aniworld-rs",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Download series from aniworld.to and serienstream.to. Wraps the Linux and Windows binary.",
   "license": "MIT",
   "bin": {
