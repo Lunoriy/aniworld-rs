@@ -1,0 +1,34 @@
+{
+  "name": "@lunoriy/aniworld-rs",
+  "version": "0.1.0",
+  "description": "Download series from aniworld.to and serienstream.to. Wraps the static Linux binary.",
+  "license": "MIT",
+  "bin": {
+    "aniworld": "bin/aniworld.js"
+  },
+  "files": [
+    "bin/",
+    "install.js",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node install.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lunoriy/aniworld-rs.git"
+  },
+  "homepage": "https://github.com/Lunoriy/aniworld-rs",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}
