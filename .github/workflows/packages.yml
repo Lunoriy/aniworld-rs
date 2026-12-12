@@ -28,7 +28,8 @@ jobs:
           name="aniworld-rs-${version}-linux-x86_64"
           mkdir -p "dist/$name"
           cp target/release/aniworld-rs "dist/$name/aniworld"
-          cp packaging/install.sh packaging/aniworld-w README.md LICENSE "dist/$name/"
+          cp packaging/install.sh packaging/aniworld-w README.md "dist/$name/"
+          [ -f LICENSE ] && cp LICENSE "dist/$name/" || true
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
       - uses: softprops/action-gh-release@v2

@@ -42,6 +42,29 @@ On Arch Linux the package in `dist/` also builds with `makepkg -si`.
 `ffmpeg` is optional. Install it to get `.mp4` or `.mkv` files; without it the
 episode stays a raw stream file.
 
+## Packages
+
+A tag `v*` starts the `packages` workflow. It builds the static archive, adds
+it to the release, publishes the npm wrapper and pushes the container image.
+
+The npm package wraps the release binary for Linux x86_64:
+
+```bash
+npm config set @lunoriy:registry https://npm.pkg.github.com
+npm config set //npm.pkg.github.com/:_authToken "$GITHUB_TOKEN"
+npm install -g @lunoriy/aniworld-rs
+```
+
+The container image has ffmpeg inside and serves the web UI on port 8080:
+
+```bash
+docker run --rm -p 8080:8080 -v "$PWD/downloads:/downloads" ghcr.io/lunoriy/aniworld-rs:latest
+```
+
+GitHub Packages also supports Maven, NuGet and RubyGems. These registries match
+libraries for Java, .NET and Ruby. A Rust binary has no use for them, so this
+project does not publish there.
+
 ## Quick start
 
 ```bash
