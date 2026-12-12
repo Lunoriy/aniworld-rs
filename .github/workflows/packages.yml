@@ -70,10 +70,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Ask for the two archives by name: the container job also leaves an
+      # internal buildx artifact in the run, and that one is not a file bundle.
       - uses: actions/download-artifact@v4
         with:
+          name: linux
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
       - uses: softprops/action-gh-release@v2
         with:
           body: |
