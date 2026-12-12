@@ -418,22 +418,22 @@ function initQueue() {
   function buildJob(job) {
     const row = h('tr', { class: job.state, 'data-id': job.id, 'data-state': job.state });
     row.append(
-      h('td', {},
+      h('td', { class: 'q-what' },
         h('div', {}, job.title || 'Unknown series'),
         h('div', { class: 'stage' }, `S${pad(job.season)}E${pad(job.number, 3)} · `,
           h('span', { 'data-stage': '' }, job.stage)),
       ),
-      h('td', {}, h('span', { class: 'tag lang' }, LANG_SHORT[job.language] || job.language)),
-      h('td', {}, h('span', { class: `tag ${job.state}` }, job.state)),
-      h('td', {},
+      h('td', { class: 'q-lang' }, h('span', { class: 'tag lang' }, LANG_SHORT[job.language] || job.language)),
+      h('td', { class: 'q-state' }, h('span', { class: `tag ${job.state}` }, job.state)),
+      h('td', { class: 'q-progress' },
         h('div', { class: 'progress' },
           h('span', { class: 'track' }, h('span', { class: 'fill', 'data-fill': '' })),
           h('span', { class: 'pct', 'data-pct': '' }),
         ),
       ),
-      h('td', { class: 'num', 'data-speed': '' }),
-      h('td', { class: 'num', 'data-eta': '' }),
-      h('td', { class: 'actions' },
+      h('td', { class: 'num q-speed', 'data-speed': '' }),
+      h('td', { class: 'num q-eta', 'data-eta': '' }),
+      h('td', { class: 'actions q-actions' },
         ['running', 'queued'].includes(job.state)
           ? h('button', { class: 'small', type: 'button', 'data-action': 'cancel' }, 'Cancel')
           : null,
@@ -513,22 +513,10 @@ function initQueue() {
 
   api('/api/queue').then(render).catch((err) => root.replaceChildren(errorBox(err.message)));
 
-  if (window.EventSource) {
-    const source = new EventSource('/api/queue/events');
-    source.addEventListener('queue', (event) => {
-      try { render(JSON.parse(event.data)); } catch { /* ignore */ }
-    });
-    source.onerror = () => {
-      if (fallbackTimer) return;
-      fallbackTimer = setInterval(() => api('/api/queue').then(render).catch(() => {}), 3000);
-    };
-    source.onopen = () => {
-      if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
-    };
-    window.addEventListener('beforeunload', () => source.close());
-  } else {
-    setInterval(() => api('/api/queue').then(render).catch(() => {}), 2000);
-  }
+  // Poll always. Event streams can be held back by proxies and tunnels, and a
+  // silent stream left the page on 0% while the download did run.
+  fallbackTimer = setInterval(() => api('/api/queue').then(render).catch(() => {}), 1500);
+  window.addEventListener('beforeunload', () => clearInterval(fallbackTimer));
 
   root.addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-action]');
@@ -780,13 +768,13 @@ function initAutosync() {
         h('th', { class: 'w-action' }, ''),
       )),
       h('tbody', {}, ...watched.map((entry) => h('tr', { class: entry.enabled ? '' : 'muted' },
-        h('td', {},
+        h('td', { class: 'w-series' },
           h('div', {}, entry.title || entry.url),
           h('div', { class: 'stage' }, entry.url),
         ),
-        h('td', { class: 'num' }, entry.last_checked ? fmtDate(entry.last_checked) : '—'),
-        h('td', { class: 'muted' }, entry.last_note || '—'),
-        h('td', { class: 'actions' },
+        h('td', { class: 'num w-checked' }, entry.last_checked ? fmtDate(entry.last_checked) : '—'),
+        h('td', { class: 'muted w-note' }, entry.last_note || '—'),
+        h('td', { class: 'actions w-actions' },
           h('button', { class: 'small', type: 'button', onclick: async () => {
             try {
               await api(`/api/autosync/series/${entry.id}/toggle`, { method: 'POST' });
