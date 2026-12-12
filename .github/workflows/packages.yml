@@ -1,7 +1,8 @@
 name: packages
 
-# Build the release archive, publish the npm wrapper and the container image.
-# Runs on a version tag. A manual run works only with a tag ref.
+# Build the archives, publish the npm wrapper and the container image.
+# A version tag builds everything and writes the release. A manual run on a
+# branch builds the two archives only, which is a quick build check.
 on:
   push:
     tags: ["v*"]
@@ -11,12 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  binary:
-    name: release archive
+  linux:
+    name: linux archive
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -30,19 +28,73 @@ jobs:
           mkdir -p "dist/$name"
           cp target/x86_64-unknown-linux-gnu/release/aniworld-rs "dist/$name/aniworld"
           cp packaging/install.sh packaging/aniworld-w README.md "dist/$name/"
-          [ -f LICENSE ] && cp LICENSE "dist/$name/" || true
+          cp LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  windows:
+    name: windows archive
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Run the binary
+        run: .\target\x86_64-pc-windows-msvc\release\aniworld.exe --version
+      - name: Pack
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $name = "aniworld-rs-$version-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/aniworld.exe" "dist/$name/"
+          Copy-Item packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE, "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+          $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content "dist/$name.zip.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  release:
+    name: release assets
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           body: |
-            Static Linux x86_64 archive with `aniworld`, `aniworld-w` and
-            `install.sh`, plus the npm wrapper and the container image.
+            Static Linux x86_64 (`.tar.gz`) and Windows x86_64 (`.zip`) archives
+            with `aniworld`, the `aniworld-w` web starter and an install script.
+            The npm wrapper and the container image carry the same version.
+
+            Linux:
 
             ```bash
             tar xf aniworld-rs-*.tar.gz
             cd aniworld-rs-*-linux-x86_64
             sudo ./install.sh
+            ```
+
+            Windows (PowerShell, installs for the current user):
+
+            ```powershell
+            Expand-Archive aniworld-rs-*.zip -DestinationPath .
+            cd aniworld-rs-*-windows-x86_64
+            .\install.ps1
             ```
 
             Container:
@@ -51,13 +103,13 @@ jobs:
             docker run --rm -p 8080:8080 -v "$PWD/downloads:/downloads" ghcr.io/lunoriy/aniworld-rs:latest
             ```
           files: |
-            dist/*.tar.gz
-            dist/*.tar.gz.sha256
+            dist/*
 
   npm:
     name: npm package
-    needs: binary
+    needs: [release]
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
       packages: write

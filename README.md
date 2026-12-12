@@ -1,14 +1,9 @@
 # aniworld-rs
 
-[![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![GitHub Release](https://img.shields.io/github/v/release/Lunoriy/aniworld-rs)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
-[![Packages](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml/badge.svg)](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml)
-
 A native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
 It downloads series from aniworld.to and serienstream.to with parallel HLS
 segments. It ships a terminal dashboard, a command line and a small web UI for
-the phone. One binary, no Python.
+the phone. One binary, no Python, on Linux and Windows.
 
 ![Terminal dashboard](screenshots/04-download.png)
 
@@ -26,20 +21,30 @@ the phone. One binary, no Python.
 
 ## Install
 
-Download the archive for your system from the releases page, unpack it and run
-`./install.sh`. It installs `aniworld` and `aniworld-w` into `/usr/local/bin`:
+Download the archive for your system from the releases page and unpack it.
+
+Linux, installs `aniworld` and `aniworld-w` into `/usr/local/bin`:
 
 ```bash
-tar xf aniworld-rs-0.1.0-linux-x86_64.tar.gz
-cd aniworld-rs-0.1.0-linux-x86_64
+tar xf aniworld-rs-*-linux-x86_64.tar.gz
+cd aniworld-rs-*-linux-x86_64
 sudo ./install.sh
+```
+
+Windows (PowerShell 5.1 or newer), installs `aniworld.exe` and `aniworld-w.cmd`
+into `%LOCALAPPDATA%\Programs\aniworld` and adds that folder to your user
+`PATH`:
+
+```powershell
+Expand-Archive aniworld-rs-*-windows-x86_64.zip -DestinationPath .
+cd aniworld-rs-*-windows-x86_64
+.\install.ps1
 ```
 
 From source, with Rust 1.78 or newer:
 
 ```bash
 cargo build --release
-sudo install -Dm755 target/release/aniworld /usr/local/bin/aniworld
 ```
 
 `ffmpeg` is optional. Install it to get `.mp4` or `.mkv` files; without it the
@@ -50,7 +55,7 @@ episode stays a raw stream file.
 A tag `v*` starts the `packages` workflow. It builds the static archive, adds
 it to the release, publishes the npm wrapper and pushes the container image.
 
-The npm package wraps the release binary for Linux x86_64:
+The npm package wraps the release binary for Linux x86_64 and Windows x86_64:
 
 ```bash
 npm config set @lunoriy:registry https://npm.pkg.github.com
@@ -126,12 +131,21 @@ rustup target add x86_64-unknown-linux-musl
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-Windows, with the mingw-w64 toolchain:
+Windows, native with the MSVC toolchain the Rust installer sets up:
 
 ```powershell
+cargo build --release --target x86_64-pc-windows-msvc
+```
+
+Windows, cross-compiled from Linux with mingw-w64:
+
+```bash
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --target x86_64-pc-windows-gnu
 ```
+
+The TUI system panel reads `/proc`, so on Windows its CPU, memory and network
+figures stay at zero. Downloads, the TUI and the web UI work the same.
 
 ## Scope
 

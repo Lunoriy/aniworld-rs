@@ -1,7 +1,7 @@
 {
   "name": "@lunoriy/aniworld-rs",
-  "version": "0.1.1",
-  "description": "Download series from aniworld.to and serienstream.to. Wraps the static Linux binary.",
+  "version": "0.1.2",
+  "description": "Download series from aniworld.to and serienstream.to. Wraps the Linux and Windows binary.",
   "license": "MIT",
   "bin": {
     "aniworld": "bin/aniworld.js"
@@ -18,7 +18,8 @@
     "node": ">=18"
   },
   "os": [
-    "linux"
+    "linux",
+    "win32"
   ],
   "cpu": [
     "x64"

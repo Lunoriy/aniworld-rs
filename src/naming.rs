@@ -89,22 +89,55 @@ fn tidy(value: &str) -> String {
 }
 
 /// Linux forbids `/` and NUL in a component. Everything else (colons, umlauts,
-/// emoji) is legal, so it is kept to preserve readable titles.
+/// emoji) is legal, so it is kept to preserve readable titles. Windows also
+/// rejects `< > : " \\ | ? *`, the reserved device names and trailing dots, so
+/// those are replaced there and only there.
 pub fn sanitize_component(value: &str) -> String {
+    sanitize_component_for(value, cfg!(windows))
+}
+
+fn sanitize_component_for(value: &str, windows: bool) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {
             '/' | '\0' => out.push('_'),
             c if c.is_control() => out.push(' '),
+            c if windows && matches!(c, '<' | '>' | ':' | '"' | '\\' | '|' | '?' | '*') => {
+                out.push('_')
+            }
             c => out.push(c),
         }
     }
-    let trimmed = out.trim().trim_end_matches('.').trim();
-    if trimmed.is_empty() {
+    let mut out = out.trim().to_string();
+    if windows {
+        while out.ends_with('.') || out.ends_with(' ') {
+            out.pop();
+        }
+        if is_reserved_windows_name(&out) {
+            out.insert(0, '_');
+        }
+    } else {
+        out = out.trim_end_matches('.').trim().to_string();
+    }
+    if out.is_empty() {
         "_".to_string()
     } else {
-        trimmed.to_string()
+        out
     }
+}
+
+/// `CON`, `NUL`, `COM1` and friends cannot name a file on Windows, with or
+/// without an extension.
+fn is_reserved_windows_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let stem = stem.to_ascii_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    if let Some(rest) = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")) {
+        return rest.len() == 1 && matches!(rest.as_bytes()[0], b'1'..=b'9');
+    }
+    false
 }
 
 pub fn extension(path: &Path) -> Option<&str> {
@@ -165,5 +198,27 @@ mod tests {
             path,
             PathBuf::from("/dl/Fate_Grand Order/S01/Fate_Grand Order.mkv")
         );
+    }
+
+    #[test]
+    fn windows_replaces_forbidden_characters() {
+        assert_eq!(
+            sanitize_component_for("Re:Zero \"k\"?", true),
+            "Re_Zero _k__"
+        );
+        assert_eq!(
+            sanitize_component_for("Fate/Grand Order", true),
+            "Fate_Grand Order"
+        );
+        // Linux keeps the colon, so titles stay readable there.
+        assert_eq!(sanitize_component_for("Re:Zero", false), "Re:Zero");
+    }
+
+    #[test]
+    fn windows_reserved_names_and_trailing_dots() {
+        assert_eq!(sanitize_component_for("CON", true), "_CON");
+        assert_eq!(sanitize_component_for("com1.mkv", true), "_com1.mkv");
+        assert_eq!(sanitize_component_for("Episode 3.", true), "Episode 3");
+        assert_eq!(sanitize_component_for("NUL.txt", false), "NUL.txt");
     }
 }

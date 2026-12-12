@@ -2,10 +2,11 @@
 
 Download series from aniworld.to and serienstream.to.
 
-This package wraps the static Linux x86_64 binary from the
-[release page](https://github.com/Lunoriy/aniworld-rs/releases). It runs
-`install.js` after install, which downloads the archive and unpacks the
-`aniworld` binary into `vendor/`.
+This package wraps the release binary from the
+[release page](https://github.com/Lunoriy/aniworld-rs/releases) for Linux x86_64
+and Windows x86_64. It runs `install.js` after install, which downloads the
+archive, checks its SHA256 and unpacks the binary into `vendor/`. On Windows the
+zip is unpacked with PowerShell's `Expand-Archive`.
 
 ## Install
 
@@ -35,7 +36,8 @@ raw stream file.
 
 ## Limits
 
-- Linux x86_64 only, because that is the binary on the release page.
+- Linux x86_64 and Windows x86_64 only, because those are the archives on the
+  release page.
 - `ANIWORLD_BINARY_URL` installs the binary from another URL.
 - `ANIWORLD_SKIP_DOWNLOAD=1` skips the download step.
 - Documents the same settings as the main project. See the

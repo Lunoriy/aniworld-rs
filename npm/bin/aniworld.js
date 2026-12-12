@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const binary = path.join(__dirname, '..', 'vendor', 'aniworld');
+const name = process.platform === 'win32' ? 'aniworld.exe' : 'aniworld';
+const binary = path.join(__dirname, '..', 'vendor', name);
 
 if (!fs.existsSync(binary)) {
   console.error('aniworld: the binary is missing. Run: npm rebuild @lunoriy/aniworld-rs');
