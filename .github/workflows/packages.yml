@@ -53,7 +53,7 @@ jobs:
           $name = "aniworld-rs-$version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/aniworld-rs.exe" "dist/$name/aniworld.exe"
-          Copy-Item packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE, "dist/$name/"
+          Copy-Item -Path packaging/install.ps1, packaging/aniworld-w.cmd, README.md, LICENSE -Destination "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Set-Content "dist/$name.zip.sha256" -Encoding ascii
