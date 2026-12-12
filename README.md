@@ -1,5 +1,15 @@
 # aniworld-rs
 
+[![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Lunoriy/aniworld-rs)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Lunoriy/aniworld-rs/total?label=downloads)](https://github.com/Lunoriy/aniworld-rs/releases)
+[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-FCC624?logo=linux&logoColor=black)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
+[![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-0078D6?logo=windows&logoColor=white)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
+[![npm package](https://img.shields.io/github/package-json/v/Lunoriy/aniworld-rs?filename=npm%2Fpackage.json&label=npm&logo=npm)](https://github.com/Lunoriy/aniworld-rs/pkgs/npm/aniworld-rs)
+[![Container image](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/Lunoriy/aniworld-rs/pkgs/container/aniworld-rs)
+[![Packages workflow](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml/badge.svg)](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml)
+
 A native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
 It downloads series from aniworld.to and serienstream.to with parallel HLS
 segments. It ships a terminal dashboard, a command line and a small web UI for
