@@ -1,9 +1,9 @@
 [package]
 name = "aniworld-rs"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.78"
-description = "A native Rust rewrite of AniWorld Downloader: parallel HLS downloads, bounded memory, and a TUI for Linux"
+description = "A native Rust rewrite of AniWorld Downloader: parallel HLS downloads, bounded memory, and a TUI for Linux and Windows"
 license = "MIT"
 
 [[bin]]
