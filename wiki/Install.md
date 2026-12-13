@@ -1,5 +1,3 @@
-# Install
-
 Take the archive for your system from the
 [releases page](https://github.com/Lunoriy/aniworld-rs/releases/latest). There
 is nothing else to install.

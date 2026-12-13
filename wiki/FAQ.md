@@ -1,5 +1,3 @@
-# FAQ
-
 ### Is it faster than the original?
 
 It starts faster, uses less memory and needs less space. A download runs at the

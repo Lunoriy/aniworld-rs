@@ -1,5 +1,3 @@
-# Configuration
-
 Flags first, then environment variables, then the settings from the web UI.
 
 ## Environment variables
