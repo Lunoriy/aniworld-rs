@@ -1,15 +1,5 @@
 # aniworld-rs
 
-[![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/Lunoriy/aniworld-rs)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Lunoriy/aniworld-rs/total?label=downloads)](https://github.com/Lunoriy/aniworld-rs/releases)
-[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-FCC624?logo=linux&logoColor=black)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
-[![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-0078D6?logo=windows&logoColor=white)](https://github.com/Lunoriy/aniworld-rs/releases/latest)
-[![npm package](https://img.shields.io/github/package-json/v/Lunoriy/aniworld-rs?filename=npm%2Fpackage.json&label=npm&logo=npm)](https://github.com/Lunoriy/aniworld-rs/pkgs/npm/aniworld-rs)
-[![Container image](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/Lunoriy/aniworld-rs/pkgs/container/aniworld-rs)
-[![Packages workflow](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml/badge.svg)](https://github.com/Lunoriy/aniworld-rs/actions/workflows/packages.yml)
-
 A native Rust rewrite of [AniWorld Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
 It downloads series from aniworld.to and serienstream.to with parallel HLS
 segments. It ships a terminal dashboard, a command line and a small web UI for
@@ -28,6 +18,30 @@ the phone. One binary, no Python, on Linux and Windows.
 - AniWorld login to show your watchlist
 - Jellyfin-style naming and ffmpeg muxing (without ffmpeg the raw stream is kept)
 - Phone layout: one column, large tap targets, tables as cards, full screen player
+
+## Compared with the original
+
+This rewrite starts faster, uses less memory and takes less space. It is not
+better everywhere: the original covers ten more sites, manga and a Discord bot
+(see [Scope](#scope)).
+
+| | aniworld-rs 0.1.3 | AniWorld Downloader 5.8.2 |
+| --- | --- | --- |
+| `--version` to exit, median of 20 runs | 1 ms | 1145 ms |
+| Web UI answers `GET /`, 4 starts | 25–56 ms | 1973–3270 ms |
+| Running web UI memory | 7 MB | 72 MB |
+| Install size | 4.5 MB archive, 11 MB unpacked | 260 MB Python env, plus Python 3.11 |
+| Container image, amd64, with ffmpeg | 208 MB | 476 MB |
+| Cancelled or crashed episode | resumes at the last segment | deletes the parts, starts again |
+
+Both tools fetch HLS segments in parallel and write them in order, so expect
+the same download speed on the same line. The numbers above are startup, memory
+and size, not network throughput. They were measured on Linux x86_64, and the
+images come from `ghcr.io`.
+
+Python must start an interpreter and load its packages before it shows
+anything. The Rust binary is static and starts at once. On Windows it is one
+`aniworld.exe` with no Python and no Visual C++ runtime.
 
 ## Install
 
