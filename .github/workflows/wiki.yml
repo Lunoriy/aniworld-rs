@@ -2,14 +2,15 @@ name: wiki
 
 # Mirror the pages in wiki/ into the GitHub wiki.
 # GitHub creates the hidden .wiki.git repository only after one page exists, so
-# the first step skips the run until that page is in the browser. A manual run
-# from the Actions tab is enough after that.
+# the first step skips the run until that page is in the browser. The gollum
+# trigger then publishes everything as soon as the first page is saved.
 on:
   push:
     branches: [main]
     paths:
       - "wiki/**"
       - ".github/workflows/wiki.yml"
+  gollum:
   workflow_dispatch:
 
 permissions:
@@ -22,6 +23,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Skip the gollum event that our own push causes.
+    if: github.event_name != 'gollum' || github.actor != 'github-actions[bot]'
     steps:
       - uses: actions/checkout@v4
 
