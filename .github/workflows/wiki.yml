@@ -58,6 +58,7 @@ jobs:
 
           # The wiki has no screenshots folder, so point the images at the repo.
           sed -i -E "s#\]\(\.\./screenshots/#](https://raw.githubusercontent.com/${REPO}/main/screenshots/#g" ./*.md
+          sed -i -E "s#(src|href)=\"\.\./screenshots/#\1=\"https://raw.githubusercontent.com/${REPO}/main/screenshots/#g" ./*.md
           # Wiki pages have no .md suffix in their links.
           sed -i -E 's#\]\(([A-Za-z0-9_-]+)\.md\)#](\1)#g' ./*.md
 
