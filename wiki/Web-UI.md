@@ -61,7 +61,9 @@ A watchlist checks the newest season of each series and queues what is missing:
 
 The same UI on a narrow screen. The nav scrolls, the content stays one column:
 
-![Web UI on a phone](../screenshots/web-phone.png)
+<p align="center">
+  <img src="../screenshots/web-phone.png" alt="Web UI on a phone" width="360">
+</p>
 
 The library page packs every file, or every filtered file, into one ZIP. On iOS
 use Safari: a home-screen web app cannot save downloads.

@@ -2,6 +2,17 @@
 
 A URL alone means `download`. Flags beat environment variables.
 
+## The dashboard
+
+<p align="center">
+  <img src="https://aniworld-rs-wiki-bo0zvt-preview.freebuff.site/tui-demo.gif" alt="Real TUI session: search, open a series, download an episode" width="980">
+</p>
+
+<p align="center"><sub>Search, open a series, queue an episode. Progress, speed and the system panel update live.</sub></p>
+
+`aniworld tui` opens the dashboard. Enter queues an episode, `a` queues the
+whole season, `/` starts a search and `tab` moves the focus.
+
 ## Commands
 
 | Command | What it does |
@@ -29,25 +40,16 @@ A URL alone means `download`. Flags beat environment variables.
 | `--naming` | Naming template |
 | `--dry-run` | Show the plan and download nothing |
 
-## Search in the dashboard
+## Screens
 
-Press `/` in the TUI and type a name. The panel lists each match with its year
-and language tags. This capture has one result:
+A search shows each match with its year and language tags:
 
 ![TUI search with one result](../screenshots/02-search.png)
 
-Press Enter to load the series. The browse panel then shows the seasons, the
-episodes and the language tags of each episode:
+Enter loads the series, Enter again queues the selected episode. `a` queues the
+whole season:
 
-![TUI browse panel with twelve episodes](../screenshots/03-browse.png)
-
-## Download
-
-Enter queues an episode. `a` queues the whole season. The header counts active,
-queued, done and failed episodes and shows the total speed. The system panel
-reads `/proc`, so its figures are zero on Windows.
-
-![TUI with one running download and the system panel](../screenshots/04-download.png)
+![TUI browse panel with the episode list](../screenshots/03-browse.png)
 
 ## Info without a download
 
