@@ -1,5 +1,3 @@
-# Command line
-
 A URL alone means `download`. Flags beat environment variables.
 
 ## The dashboard

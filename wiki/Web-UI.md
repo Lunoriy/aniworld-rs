@@ -1,5 +1,3 @@
-# Web UI
-
 A small interface for the phone. Search, queue, library and playback. It runs
 from the same binary.
 
