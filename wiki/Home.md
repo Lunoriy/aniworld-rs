@@ -14,6 +14,7 @@ web UI for the phone.
 | --- | --- |
 | [Install](Install) | Linux, Windows, npm, container, ffmpeg |
 | [Command line](Usage) | Commands, flags, the dashboard in motion |
+| [Architecture](Architecture) | Module map and the path of one download |
 | [Web UI](Web-UI) | Search, series, queue, library, settings, phone |
 | [Configuration](Configuration) | Environment variables and file names |
 | [FAQ](FAQ) | Short answers about speed, Python, ffmpeg, Windows |
