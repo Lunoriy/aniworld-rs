@@ -6,8 +6,9 @@ is nothing else to install.
 
 ## Linux
 
-The archive holds `aniworld`, the `aniworld-w` web starter, this README and an
-install script.
+The archive holds `aniworld`, the `aniworld-w` web starter, a README, the
+license and an install script. The commands below use the 0.1.3 archive; change
+the version for a newer release.
 
 ```bash
 sha256sum -c aniworld-rs-0.1.3-linux-x86_64.tar.gz.sha256
