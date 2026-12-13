@@ -5,6 +5,9 @@ It downloads series from aniworld.to and serienstream.to with parallel HLS
 segments. It ships a terminal dashboard, a command line and a small web UI for
 the phone. One binary, no Python, on Linux and Windows.
 
+New to the project? Start with the [wiki](wiki/Home.md): install, command line,
+web UI, configuration, FAQ. The pages use real captures.
+
 ![Terminal dashboard](screenshots/04-download.png)
 
 ![Web UI](screenshots/web-01-home.png)
@@ -103,7 +106,7 @@ project does not publish there.
 ## Quick start
 
 ```bash
-aniworld "https://aniworld.to/anime/goblin-slayer"           # whole series
+aniworld "https://aniworld.to/anime/stream/goblin-slayer"    # whole series
 aniworld download -l "English Sub" --season 1 --episodes 1-3 <URL>
 aniworld download --limit 20M -j 16 -o ~/Videos <URL>
 aniworld search "goblin slayer"
