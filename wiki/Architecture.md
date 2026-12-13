@@ -90,6 +90,12 @@ class node_scraper toneAmber
 class node_extract,node_download,node_hls,node_mux toneMint
 class node_webserver,node_pages,node_webapi,node_webstate,node_account,node_library,node_zip toneRose
 class node_model,node_naming,node_config,node_net,node_metrics,node_numbering toneIndigo
+
+style group_entry fill:#e8f0fe,stroke:#b9cdf0,stroke-width:1px
+style group_discovery fill:#fdf6e3,stroke:#eadfb4,stroke-width:1px
+style group_engine fill:#e9f7e9,stroke:#c3e6c3,stroke-width:1px
+style group_web fill:#fdecec,stroke:#f2c9c9,stroke-width:1px
+style group_shared fill:#ede9fe,stroke:#cfc6f2,stroke-width:1px
 ```
 
 The diagram has five groups. Each group has one job:
