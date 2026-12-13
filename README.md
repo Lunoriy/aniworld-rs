@@ -25,14 +25,14 @@ This rewrite starts faster, uses less memory and takes less space. It is not
 better everywhere: the original covers ten more sites, manga and a Discord bot
 (see [Scope](#scope)).
 
-| | aniworld-rs 0.1.3 | AniWorld Downloader 5.8.2 |
+| Measure | aniworld-rs 0.1.3 | AniWorld Downloader 5.8.2 |
 | --- | --- | --- |
-| `--version` to exit, median of 20 runs | 1 ms | 1145 ms |
-| Web UI answers `GET /`, 4 starts | 25–56 ms | 1973–3270 ms |
+| `--version` to exit, median of 20 runs | 1 ms | 1.1 s |
+| Web UI answers `GET /`, median of 10 starts | 50 ms | 2.0 s |
 | Running web UI memory | 7 MB | 72 MB |
-| Install size | 4.5 MB archive, 11 MB unpacked | 260 MB Python env, plus Python 3.11 |
-| Container image, amd64, with ffmpeg | 208 MB | 476 MB |
-| Cancelled or crashed episode | resumes at the last segment | deletes the parts, starts again |
+| Install size | 4.5 MB archive, 11 MB unpacked | 260 MB Python env, needs Python 3.11 |
+| Container image download, amd64, with ffmpeg | 208 MB | 476 MB |
+| Resume after cancel or crash | from the last saved segment | restarts the episode |
 
 Both tools fetch HLS segments in parallel and write them in order, so expect
 the same download speed on the same line. The numbers above are startup, memory
