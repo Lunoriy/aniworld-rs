@@ -31,8 +31,8 @@ A URL alone means `download`. Flags beat environment variables.
 
 ## Search in the dashboard
 
-Press `/` in the TUI and type a name. This capture shows one result for
-`goblin`:
+Press `/` in the TUI and type a name. The panel lists each match with its year
+and language tags. This capture has one result:
 
 ![TUI search with one result](../screenshots/02-search.png)
 

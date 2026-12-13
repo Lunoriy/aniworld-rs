@@ -35,9 +35,13 @@ jobs:
         run: |
           set -eu
           header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          if ! git -c http.extraheader="$header" ls-remote "https://github.com/${REPO}.wiki.git" >/dev/null 2>&1; then
-            echo "::notice::The wiki has no page yet. Create the first page in the browser, then run this workflow again."
-            exit 0
+          if ! out=$(git -c http.extraheader="$header" ls-remote "https://github.com/${REPO}.wiki.git" 2>&1); then
+            if printf '%s' "$out" | grep -qi 'not found'; then
+              echo "::notice::The wiki has no page yet. Create the first page in the browser, then run this workflow again."
+              exit 0
+            fi
+            printf '%s\n' "$out"
+            exit 1
           fi
 
           work="$(mktemp -d)"
@@ -47,7 +51,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           # Replace the pages this repository owns. Leave other pages alone.
-          rm -f ./Home.md ./Install.md ./Usage.md ./Web-UI.md ./Configuration.md ./FAQ.md
+          for page in "$GITHUB_WORKSPACE"/wiki/*.md; do
+            rm -f "./$(basename "$page")"
+          done
           cp "$GITHUB_WORKSPACE"/wiki/*.md .
 
           # The wiki has no screenshots folder, so point the images at the repo.
@@ -64,6 +70,10 @@ jobs:
           - [Web UI](Web-UI)
           - [Configuration](Configuration)
           - [FAQ](FAQ)
+          EOF
+
+          cat > _Footer.md <<'EOF'
+          Generated from the [wiki folder](https://github.com/Lunoriy/aniworld-rs/tree/main/wiki). Edit the folder, not this page.
           EOF
 
           git add -A
