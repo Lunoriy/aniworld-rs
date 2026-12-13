@@ -1,0 +1,72 @@
+name: wiki
+
+# Mirror the pages in wiki/ into the GitHub wiki.
+# GitHub creates the hidden .wiki.git repository only after one page exists, so
+# the first step skips the run until that page is in the browser. A manual run
+# from the Actions tab is enough after that.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "wiki/**"
+      - ".github/workflows/wiki.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish pages
+        env:
+          TOKEN: ${{ secrets.WIKI_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          if ! git -c http.extraheader="$header" ls-remote "https://github.com/${REPO}.wiki.git" >/dev/null 2>&1; then
+            echo "::notice::The wiki has no page yet. Create the first page in the browser, then run this workflow again."
+            exit 0
+          fi
+
+          work="$(mktemp -d)"
+          git -c http.extraheader="$header" clone --depth 1 "https://github.com/${REPO}.wiki.git" "$work/wiki"
+          cd "$work/wiki"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Replace the pages this repository owns. Leave other pages alone.
+          rm -f ./Home.md ./Install.md ./Usage.md ./Web-UI.md ./Configuration.md ./FAQ.md
+          cp "$GITHUB_WORKSPACE"/wiki/*.md .
+
+          # The wiki has no screenshots folder, so point the images at the repo.
+          sed -i -E "s#\]\((\.\.)/screenshots/#](https://raw.githubusercontent.com/${REPO}/main/screenshots/#g" ./*.md
+          # Wiki pages have no .md suffix in their links.
+          sed -i -E 's#\]\(([A-Za-z0-9_-]+)\.md\)#](\1)#g' ./*.md
+
+          cat > _Sidebar.md <<'EOF'
+          **aniworld-rs**
+
+          - [Overview](Home)
+          - [Install](Install)
+          - [Command line](Usage)
+          - [Web UI](Web-UI)
+          - [Configuration](Configuration)
+          - [FAQ](FAQ)
+          EOF
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki is current."
+            exit 0
+          fi
+          git commit -m "Sync the wiki from wiki/ in ${GITHUB_SHA::7}"
+          git -c http.extraheader="$header" push origin HEAD
