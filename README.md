@@ -28,7 +28,7 @@ better everywhere: the original covers ten more sites, manga and a Discord bot
 | Measure | aniworld-rs 0.1.3 | AniWorld Downloader 5.8.2 |
 | --- | --- | --- |
 | `--version` to exit, median of 20 runs | 1 ms | 1.1 s |
-| Web UI answers `GET /`, median of 10 starts | 50 ms | 2.0 s |
+| Web UI answers `GET /` after a start | 25–110 ms | 1–3 s |
 | Running web UI memory | 7 MB | 72 MB |
 | Install size | 4.5 MB archive, 11 MB unpacked | 260 MB Python env, needs Python 3.11 |
 | Container image download, amd64, with ffmpeg | 208 MB | 476 MB |
