@@ -39,7 +39,7 @@ it out of the list:
 ## Library
 
 Every finished file, with Play, Save and Delete. The filter box narrows a long
-list, and the ZIP button packs the filtered set:
+list:
 
 ![Web UI library with two files](../screenshots/web-04-library.png)
 

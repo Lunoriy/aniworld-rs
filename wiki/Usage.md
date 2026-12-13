@@ -67,10 +67,10 @@ One Piece season 21 with episode numbers 892 to 894:
 
 ```bash
 # first season, English sub, three episodes
-aniworld download -l "English Sub" --season 1 --episodes 1-3 "https://aniworld.to/anime/stream/goblin-slayer"
+aniworld download -l "English Sub" --season 1 --episodes 1-3 "https://aniworld.to/anime/goblin-slayer"
 
 # other folder, 16 segments, 20 MB/s ceiling
-aniworld download --limit 20M -j 16 -o ~/Videos "https://aniworld.to/anime/stream/goblin-slayer"
+aniworld download --limit 20M -j 16 -o ~/Videos "https://aniworld.to/anime/goblin-slayer"
 
 # other site
 aniworld search --site sto "dark"

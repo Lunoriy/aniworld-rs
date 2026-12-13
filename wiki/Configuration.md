@@ -25,13 +25,13 @@ Flags first, then environment variables, then the settings from the web UI.
 export ANIWORLD_LANGUAGE="English Sub"
 export ANIWORLD_HLS_CONCURRENCY=12
 export ANIWORLD_BANDWIDTH_LIMIT=25M
-aniworld "https://aniworld.to/anime/stream/goblin-slayer"
+aniworld "https://aniworld.to/anime/goblin-slayer"
 ```
 
 The same values on the command line, without exports:
 
 ```bash
-aniworld -l "English Sub" -j 12 --limit 25M "https://aniworld.to/anime/stream/goblin-slayer"
+aniworld download -l "English Sub" -j 12 --limit 25M "https://aniworld.to/anime/goblin-slayer"
 ```
 
 ## In the web UI
@@ -47,7 +47,7 @@ The default template gives Jellyfin and similar servers the names they expect.
 A custom template is one string:
 
 ```bash
-aniworld --naming "{title}/Season {season}/{title} S{season}E{episode} [{language}]" "https://aniworld.to/anime/stream/goblin-slayer"
+aniworld download --naming "{title} S{season}E{episode} [{language}]" "https://aniworld.to/anime/goblin-slayer"
 ```
 
 Available fields: `{title}`, `{year}`, `{imdbid}`, `{season}`, `{episode}`,
