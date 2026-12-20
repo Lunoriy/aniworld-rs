@@ -20,7 +20,7 @@ impl Http {
     pub fn new(user_agent: &str, retries: u32) -> Result<Self> {
         let client = reqwest::Client::builder()
             .user_agent(user_agent)
-            .timeout(Duration::from_secs(60))
+            .read_timeout(Duration::from_secs(60))
             .connect_timeout(Duration::from_secs(15))
             .pool_max_idle_per_host(16)
             .tcp_keepalive(Duration::from_secs(60))
@@ -54,19 +54,31 @@ impl Http {
 
     /// GET returning the decoded body text.
     pub async fn text(&self, url: &str, extra: &[(&str, &str)]) -> Result<String> {
+        self.open(url, extra, true)
+            .await?
+            .text()
+            .await
+            .context("reading response body")
+    }
+
+    /// Keep a total deadline for metadata. Direct transfers only time out on stalls.
+    async fn open(
+        &self,
+        url: &str,
+        extra: &[(&str, &str)],
+        metadata: bool,
+    ) -> Result<reqwest::Response> {
         let mut last: Option<anyhow::Error> = None;
         for attempt in 0..self.retries {
-            match self
-                .client
-                .get(url)
-                .headers(self.headers(extra))
-                .send()
-                .await
-            {
+            let mut request = self.client.get(url).headers(self.headers(extra));
+            if metadata {
+                request = request.timeout(Duration::from_secs(60));
+            }
+            match request.send().await {
                 Ok(resp) => {
                     let status = resp.status();
                     if status.is_success() {
-                        return resp.text().await.context("reading response body");
+                        return Ok(resp);
                     }
                     let retry_after = retry_delay(&resp);
                     let err = anyhow::anyhow!("HTTP {status} for {url}");
@@ -90,53 +102,60 @@ impl Http {
 
     /// GET a binary body, used for HLS segments and keys.
     pub async fn bytes(&self, url: &str, extra: &[(&str, &str)]) -> Result<Bytes> {
-        let mut last: Option<anyhow::Error> = None;
-        for attempt in 0..self.retries {
-            match self
-                .client
-                .get(url)
-                .headers(self.headers(extra))
-                .send()
-                .await
-            {
-                Ok(resp) => {
-                    let status = resp.status();
-                    if status.is_success() {
-                        let body = resp.bytes().await.with_context(|| format!("reading {url}"))?;
-                        if body.is_empty() {
-                            last = Some(anyhow::anyhow!("empty body from {url}"));
-                        } else {
-                            return Ok(body);
-                        }
-                    } else if is_retryable(status) {
-                        last = Some(anyhow::anyhow!("HTTP {status} for {url}"));
-                    } else {
-                        bail!("HTTP {status} for {url}");
-                    }
-                }
-                Err(err) => last = Some(err.into()),
-            }
-            if attempt + 1 < self.retries {
-                sleep_backoff(attempt, None).await;
-            }
-        }
-        Err(last.unwrap_or_else(|| anyhow::anyhow!("GET {url} failed")))
+        self.segment_bytes(url, extra, || {}).await
     }
 
-    /// Open a streaming response for a direct file download.
-    pub async fn stream(&self, url: &str, extra: &[(&str, &str)]) -> Result<reqwest::Response> {
-        let resp = self
-            .client
-            .get(url)
-            .headers(self.headers(extra))
-            .send()
-            .await
-            .with_context(|| format!("GET {url}"))?;
-        let status = resp.status();
-        if !status.is_success() {
-            bail!("HTTP {status} for {url}");
+    /// Retry an interrupted body as well as a failed connection. Notify the
+    /// scheduler before backing off so it can stop filling all slots.
+    pub(crate) async fn segment_bytes(
+        &self,
+        url: &str,
+        extra: &[(&str, &str)],
+        on_congestion: impl Fn(),
+    ) -> Result<Bytes> {
+        let headers = self.headers(extra);
+        for attempt in 0..self.retries {
+            let mut delay = None;
+            let response = self
+                .client
+                .get(url)
+                .timeout(Duration::from_secs(60))
+                .headers(headers.clone())
+                .send()
+                .await;
+            let error = match response {
+                Ok(resp) if resp.status().is_success() => match resp.bytes().await {
+                    Ok(body) if !body.is_empty() => return Ok(body),
+                    Ok(_) => anyhow::anyhow!("empty body from {url}"),
+                    Err(err) => anyhow::Error::new(err).context(format!("reading {url}")),
+                },
+                Ok(resp) => {
+                    let status = resp.status();
+                    if !is_retryable(status) {
+                        bail!("HTTP {status} for {url}");
+                    }
+                    delay = retry_delay(&resp);
+                    if matches!(
+                        status,
+                        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+                    ) {
+                        on_congestion();
+                    }
+                    anyhow::anyhow!("HTTP {status} for {url}")
+                }
+                Err(err) => err.into(),
+            };
+            if attempt + 1 == self.retries {
+                return Err(error);
+            }
+            sleep_backoff(attempt, delay).await;
         }
-        Ok(resp)
+        unreachable!("Http::new guarantees at least one attempt")
+    }
+
+    /// Open a stream without buffering the body.
+    pub async fn stream(&self, url: &str, extra: &[(&str, &str)]) -> Result<reqwest::Response> {
+        self.open(url, extra, false).await
     }
 
     /// Follow a site redirect (`/redirect/<id>`) and return the final URL.
@@ -144,6 +163,7 @@ impl Http {
         let resp = self
             .client
             .get(url)
+            .timeout(Duration::from_secs(60))
             .headers(self.headers(&[]))
             .send()
             .await
@@ -164,6 +184,7 @@ impl Http {
         let resp = self
             .client
             .post(url)
+            .timeout(Duration::from_secs(60))
             .headers(self.headers(&[("X-Requested-With", "XMLHttpRequest")]))
             .form(form)
             .send()
