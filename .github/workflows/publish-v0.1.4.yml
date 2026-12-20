@@ -1,0 +1,28 @@
+name: Publish v0.1.4
+on:
+  push:
+    branches: ['release/v0.1.4-publish']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: v0.1.4
+      RELEASE_SHA: 116c9cc4783c22f58caa7da5b683c65e156fb34d
+    steps:
+      - name: Create the tag and dispatch the existing packages workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          if current=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>/dev/null); then
+            test "$current" = "$RELEASE_SHA"
+          else
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$RELEASE_SHA"
+          fi
+          gh workflow run packages.yml --repo "$GH_REPO" --ref "$RELEASE_TAG"
