@@ -2,7 +2,7 @@
 //!
 //! Design goals over the Python original:
 //! * segments are fetched concurrently but always written in playlist order;
-//! * memory stays flat — at most `concurrency` segment buffers exist at once;
+//! * the fetch window and the handoff to the writer are bounded;
 //! * partial downloads resume after a crash or a cancelled run;
 //! * a token bucket enforces an optional bandwidth ceiling without extra
 //!   threads, and the whole engine is cancellable from the TUI.
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{anyhow, bail, Context, Result};
-use futures::StreamExt;
+use bytes::{Bytes, BytesMut};
 use serde::{Deserialize, Serialize};
 use tokio::fs::{File, OpenOptions};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt, BufWriter};
@@ -28,6 +28,8 @@ use crate::mux;
 use crate::naming::{self, NamingValues};
 use crate::net::Http;
 use crate::scrape::Scraper;
+
+mod pipeline;
 
 pub const EVENT_BUFFER: usize = 2048;
 
@@ -231,38 +233,51 @@ impl Engine {
         let (temp_dir, prefix) = temp_prefix(dest, stream_url);
         tokio::fs::create_dir_all(&temp_dir).await.ok();
 
-        let headers: Vec<(String, String)> = match referer {
-            Some(referer) => vec![("Referer".to_string(), referer.to_string())],
-            None => Vec::new(),
-        };
-        let header_refs: Vec<(&str, &str)> = headers
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-
-        let text = self
+        let referer = referer.map(|value| ("Referer", value));
+        let headers = referer.as_slice();
+        let mut response = self
             .http
-            .text(stream_url, &header_refs)
+            .stream(stream_url, headers)
             .await
             .context("fetching stream URL")?;
-
-        if !text.trim_start().starts_with("#EXTM3U") {
-            // A direct file (mp4/webm) rather than a playlist.
-            let target = temp_dir.join(format!("{prefix}.direct"));
-            self.download_direct(id, label, stream_url, &target, &header_refs)
-                .await?;
-            return Ok(mux::Fetched::Direct(target));
+        let total = response.content_length().unwrap_or(0);
+        // A host can serve both manifests and MP4s as application/octet-stream.
+        // Keep the probe bytes, including a marker split across HTTP chunks.
+        let mut probe = BytesMut::new();
+        loop {
+            let Some(chunk) = response.chunk().await? else {
+                bail!("empty or incomplete stream header");
+            };
+            probe.extend_from_slice(&chunk);
+            let start = probe
+                .iter()
+                .position(|c| !c.is_ascii_whitespace())
+                .unwrap_or(probe.len());
+            let data = &probe[start..];
+            if data.starts_with(b"#EXTM3U") {
+                break;
+            }
+            if !b"#EXTM3U".starts_with(data) || probe.len() >= 4096 {
+                let target = temp_dir.join(format!("{prefix}.direct"));
+                self.download_direct(id, label, response, probe.freeze(), total, &target)
+                    .await?;
+                return Ok(mux::Fetched::Direct(target));
+            }
         }
-
+        while let Some(chunk) = response.chunk().await? {
+            probe.extend_from_slice(&chunk);
+        }
+        let text = std::str::from_utf8(&probe).context("invalid HLS playlist")?;
         let mut video_playlist = stream_url.to_string();
-        let mut audio_playlist: Option<String> = None;
+        let mut audio_playlist = None;
 
         if std::env::var_os("ANIWORLD_DEBUG_HLS").is_some() {
             eprintln!("debug: stream playlist\n{text}");
         }
 
-        if hls::is_master(&text) {
-            let (variants, renditions) = hls::parse_master(&text, stream_url)?;
+        let master = hls::is_master(text);
+        if master {
+            let (variants, renditions) = hls::parse_master(text, stream_url)?;
             let best = hls::best_variant(&variants)
                 .ok_or_else(|| anyhow!("master playlist has no variants"))?;
             if std::env::var_os("ANIWORLD_DEBUG_HLS").is_some() {
@@ -279,179 +294,61 @@ impl Engine {
             }
         }
 
-        let video_path = self
-            .download_media_playlist(
-                id,
-                label,
-                &video_playlist,
-                &temp_dir.join(format!("{prefix}.video")),
-                &header_refs,
-            )
-            .await?;
-
-        let audio_path = match audio_playlist {
-            Some(uri) => Some(
-                self.download_media_playlist(
-                    id,
-                    label,
-                    &uri,
-                    &temp_dir.join(format!("{prefix}.audio")),
-                    &header_refs,
-                )
-                .await?,
-            ),
-            None => None,
+        // A media playlist at the root was already fetched by the probe.
+        let video = async {
+            if master {
+                self.media_playlist(&video_playlist, headers).await
+            } else {
+                hls::parse_media(text, stream_url)
+            }
         };
-
-        Ok(mux::Fetched::Playlists {
-            video: video_path,
-            audio: audio_path,
-        })
+        let audio = async {
+            match &audio_playlist {
+                Some(uri) => self.media_playlist(uri, headers).await.map(Some),
+                None => Ok(None),
+            }
+        };
+        let (video, audio) = tokio::try_join!(video, audio)?;
+        let mut tracks = vec![(
+            video_playlist,
+            temp_dir.join(format!("{prefix}.video")),
+            video,
+        )];
+        if let (Some(uri), Some(playlist)) = (audio_playlist, audio) {
+            tracks.push((uri, temp_dir.join(format!("{prefix}.audio")), playlist));
+        }
+        self.download_tracks(id, label, tracks, headers).await
     }
 
-    async fn download_media_playlist(
+    async fn media_playlist(
         &self,
-        id: u64,
-        label: &str,
-        playlist_url: &str,
-        base_path: &Path,
+        url: &str,
         headers: &[(&str, &str)],
-    ) -> Result<PathBuf> {
-        let text = self.http.text(playlist_url, headers).await?;
+    ) -> Result<hls::MediaPlaylist> {
+        let text = self.http.text(url, headers).await?;
         if hls::is_master(&text) {
             bail!("expected a media playlist, got a master playlist");
         }
-        let playlist = hls::parse_media(&text, playlist_url)?;
-        // Append the container instead of replacing the extension: the video and
-        // the audio playlist both pass a `*.video` / `*.audio` base, and
-        // `with_extension` turned both into the same `*.mp4`.
-        let path = PathBuf::from(format!(
-            "{}.{}",
-            base_path.display(),
-            &playlist.container[1..]
-        ));
-
-        let total = playlist.segments.len() as u64;
-        let mut state = PartState::default();
-        if self.cfg.resume {
-            if let Some(existing) = PartState::load(&path) {
-                if existing.url == playlist_url && existing.segments_done <= total {
-                    state = existing;
-                }
-            }
-        }
-
-        let mut file = open_for_append(&path, state.bytes).await?;
-
-        let mut bytes_written = state.bytes;
-        let mut done = state.segments_done;
-        if done > 0 {
-            self.stage(id, &format!("resuming at segment {done}/{total}"));
-        }
-
-        let fetcher = Arc::new(SegmentFetcher {
-            http: self.http.clone(),
-            keys: Mutex::new(HashMap::new()),
-            limiter: self.limiter.clone(),
-            cancel: self.cancel.clone(),
-        });
-
-        if done == 0 {
-            if let Some(init) = &playlist.init {
-                let data = self.http.bytes(init, headers).await.context("init segment")?;
-                file.write_all(&data).await?;
-                bytes_written += data.len() as u64;
-            }
-        }
-
-        let remaining: Vec<hls::Segment> = playlist
-            .segments
-            .iter()
-            .skip(done as usize)
-            .cloned()
-            .collect();
-
-        let concurrency = self.cfg.concurrency.max(1);
-        let base_done = done;
-        let mut stream = futures::stream::iter(remaining.into_iter().enumerate())
-            .map(|(offset, segment)| {
-                let fetcher = fetcher.clone();
-                let headers: Vec<(String, String)> = headers
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect();
-                async move {
-                    let header_refs: Vec<(&str, &str)> = headers
-                        .iter()
-                        .map(|(k, v)| (k.as_str(), v.as_str()))
-                        .collect();
-                    let data = fetcher.fetch(&segment, &header_refs).await?;
-                    Ok::<_, anyhow::Error>((base_done + offset as u64 + 1, data))
-                }
-            })
-            .buffered(concurrency);
-
-        let mut last_tick = Instant::now();
-        let mut last_bytes = bytes_written;
-        let mut last_speed = 0.0_f64;
-
-        while let Some(item) = stream.next().await {
-            if self.is_cancelled() {
-                state.segments_done = done;
-                state.bytes = bytes_written;
-                state.total = total;
-                state.url = playlist_url.to_string();
-                let _ = state.save(&path);
-                file.flush().await.ok();
-                return Err(anyhow::Error::new(Cancelled));
-            }
-
-            let (segments_done, data) = item?;
-            file.write_all(&data).await?;
-            bytes_written += data.len() as u64;
-            done = segments_done;
-
-            let elapsed = last_tick.elapsed().as_secs_f64();
-            if elapsed >= 0.4 {
-                last_speed = (bytes_written.saturating_sub(last_bytes)) as f64 / elapsed;
-                last_tick = Instant::now();
-                last_bytes = bytes_written;
-            }
-
-            self.progress(id, label, done, total, bytes_written, last_speed);
-
-            if done % 32 == 0 || done == total {
-                state.segments_done = done;
-                state.bytes = bytes_written;
-                state.total = total;
-                state.url = playlist_url.to_string();
-                let _ = state.save(&path);
-            }
-        }
-
-        file.flush().await?;
-        drop(file);
-        PartState::remove(&path);
-        Ok(path)
+        hls::parse_media(&text, url)
     }
 
     async fn download_direct(
         &self,
         id: u64,
         label: &str,
-        url: &str,
+        mut response: reqwest::Response,
+        first: Bytes,
+        total: u64,
         target: &Path,
-        headers: &[(&str, &str)],
     ) -> Result<()> {
-        let mut response = self.http.stream(url, headers).await?;
-        let total = response.content_length().unwrap_or(0);
-        let mut file = BufWriter::new(File::create(target).await?);
+        let mut file = BufWriter::with_capacity(256 * 1024, File::create(target).await?);
         let mut written = 0u64;
         let mut last_tick = Instant::now();
         let mut last_bytes = 0u64;
         let mut speed = 0.0;
 
-        while let Some(chunk) = response.chunk().await? {
+        let mut next = Some(first);
+        while let Some(chunk) = next {
             if self.is_cancelled() {
                 return Err(anyhow::Error::new(Cancelled));
             }
@@ -465,10 +362,12 @@ impl Engine {
                 speed = (written - last_bytes) as f64 / last_tick.elapsed().as_secs_f64();
                 last_tick = Instant::now();
                 last_bytes = written;
+                self.progress(id, label, written, total, written, speed);
             }
-            self.progress(id, label, written, total.max(written), written, speed);
+            next = response.chunk().await?;
         }
         file.flush().await?;
+        self.progress(id, label, written, written, written, speed);
         Ok(())
     }
 
@@ -535,6 +434,7 @@ fn episode_url_host(url: &str) -> &str {
 }
 
 struct SegmentFetcher {
+    congested: AtomicBool,
     http: Arc<Http>,
     keys: Mutex<HashMap<String, Arc<Vec<u8>>>>,
     limiter: Option<Arc<RateLimiter>>,
@@ -542,16 +442,21 @@ struct SegmentFetcher {
 }
 
 impl SegmentFetcher {
-    async fn fetch(&self, segment: &hls::Segment, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
+    async fn fetch(&self, segment: &hls::Segment, headers: &[(&str, &str)]) -> Result<Bytes> {
         if self.cancel.load(Ordering::SeqCst) {
             return Err(anyhow::Error::new(Cancelled));
         }
-        let data = self.http.bytes(&segment.uri, headers).await?;
+        let data = self
+            .http
+            .segment_bytes(&segment.uri, headers, || {
+                self.congested.store(true, Ordering::Relaxed);
+            })
+            .await?;
         let Some(key) = &segment.key else {
             if let Some(limiter) = &self.limiter {
                 limiter.consume(data.len()).await;
             }
-            return Ok(data.to_vec());
+            return Ok(data);
         };
         if key.method != KeyMethod::Aes128 {
             bail!("unsupported key method");
@@ -582,7 +487,7 @@ impl SegmentFetcher {
         if let Some(limiter) = &self.limiter {
             limiter.consume(plain.len()).await;
         }
-        Ok(plain)
+        Ok(Bytes::from(plain))
     }
 }
 
@@ -608,9 +513,9 @@ impl PartState {
         serde_json::from_slice(&data).ok()
     }
 
-    fn save(&self, media: &Path) -> std::io::Result<()> {
+    async fn save(&self, media: &Path) -> std::io::Result<()> {
         let data = serde_json::to_vec(self)?;
-        std::fs::write(Self::path(media), data)
+        tokio::fs::write(Self::path(media), data).await
     }
 
     fn remove(media: &Path) {
@@ -698,8 +603,8 @@ impl RateLimiter {
 mod tests {
     use super::*;
 
-    #[test]
-    fn part_state_round_trip() {
+    #[tokio::test]
+    async fn part_state_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let media = dir.path().join("episode.video.ts");
         let state = PartState {
@@ -708,7 +613,7 @@ mod tests {
             bytes: 3456,
             total: 100,
         };
-        state.save(&media).unwrap();
+        state.save(&media).await.unwrap();
         let loaded = PartState::load(&media).unwrap();
         assert_eq!(loaded.segments_done, 12);
         assert_eq!(loaded.bytes, 3456);
